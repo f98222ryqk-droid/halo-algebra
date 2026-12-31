@@ -73,7 +73,7 @@ APPLIES = {
     "S10": "M1 certified bounds + M4 interval boxes; quadrature computed certificates; not a proof assistant",
     "S11": "M3 bounded e-graph + guardrail-3 FMA gate",
     "S12": "M3 balanced DAG",
-    "S13": "M1/M4 same-form lanes; branchless lockstep not yet verified",
+    "S13": "M1/M4 same-form lanes; real hardware GPU run verified 64/64 lanes", 
     "S14": "M3 (hash-consed compact serialization)",
     "S15": "M3 (symbolic parameter variables)",
     "S16": "M1 + M4 low-grade halo (one double + one f32 correction); f32-class accuracy gate",
@@ -146,11 +146,16 @@ The "met" verdicts are scoped by the evidence. In particular:
 - `S10` builds outward-rounded interval enclosures and Lipschitz bounds and
   checks them by sampling, plus computed quadrature certificates; it is not a
   machine-checked proof and has no proof-assistant output.
-- `S01`, `S03`, `S13` remain partial: compiled instruction counts are fixed,
-  but the branch audit shows lane-data-dependent branches in every DD helper
-  except `h_abs` and `h_sel`; strict branchless lockstep is not verified.
-  The rebuilt 0-branch helpers still cost more instructions than the branchy
-  defaults (`h_norm_bl` 138/0 vs 112/18; `h_add_bl` 274/0 vs 184/25).
+- `S13` is met on the strength of one real Apple GPU run (WebGPU via Metal,
+  2026-12-31) with 64/64 verified work on both paths; it is not a claim about
+  other GPUs. On that GPU the packed path is 2.65x to 2.79x slower per lane
+  than plain f32 for add/sub/mul and 6.24x slower for div. The earlier cheaper
+  cycles claim (0.153x to 0.537x) compared against the legacy H pair path in
+  software, not against f32. Compiled instruction counts are fixed, but the
+  branch audit shows lane-data-dependent branches in every DD helper except
+  `h_abs` and `h_sel`, and the rebuilt 0-branch helpers still cost more
+  instructions than the branchy defaults (`h_norm_bl` 138/0 vs 112/18;
+  `h_add_bl` 274/0 vs 184/25).
 - `S16` is met only for its claimed f32-class accuracy on the stated domain
   (measured max H1 error 3.12e-7 <= 1e-6); it is not a Halo-grade accuracy claim.
   Its table gives measured H1/f32 cost ratios for add, mul, div, exp and sin.

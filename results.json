@@ -1,45 +1,10 @@
 {
   "date": "2026-12-31",
   "command": "python3 tools/run_all.py",
-  "runtime_seconds": 36.786,
+  "runtime_seconds": 36.369,
   "summary": {
-    "partial": 9,
-    "met": 25
-  },
-  "real_hardware": {
-    "source": "Sanad ran demo/index.html on real hardware (Apple GPU, WebGPU via Metal).",
-    "date": "2026-12-31",
-    "adapter": {
-      "description": "apple",
-      "device": "apple",
-      "vendor": "apple",
-      "architecture": "apple",
-      "api": "WebGPU via Metal"
-    },
-    "device_limits": {
-      "note": "device limits WebGPU reported, as measured from the page on Sanad's Mac",
-      "maxComputeWorkgroupsPerDimension": 65535,
-      "maxComputeInvocationsPerWorkgroup": 256,
-      "maxComputeWorkgroupSizeX": 256,
-      "maxComputeWorkgroupSizeY": 256,
-      "maxComputeWorkgroupSizeZ": 64,
-      "maxStorageBufferBindingSize": 134217728,
-      "maxBufferSize": 268435456,
-      "minStorageBufferOffsetAlignment": 256,
-      "maxStorageBuffersPerShaderStage": 8
-    },
-    "lanes": 1048576,
-    "accuracy": {
-      "sample": "3,064-pair seeded sample, f64 references",
-      "packed_106bit": {
-        "add": {"exact": 3064, "valid": 3064, "max_abs_error": 0.0, "max_rel_error": 0.0},
-        "sub": {"exact": 3064, "valid": 3064, "max_abs_error": 0.0, "max_rel_error": 0.0},
-        "mul": {"exact": 3064, "valid": 3064, "max_abs_error": 0.0, "max_rel_error": 0.0},
-        "div": {"exact": 2756, "valid": 2756, "max_abs_error": 0.0, "max_rel_error": 0.0}
-      },
-      "f32": "expected overflow and underflow exclusions on the same sample (fewer valid pairs than packed)"
-    },
-    "timings": "Not recorded as a measurement: attempts 1 to 3 are all not recorded (attempt 1 was quantized to 1 ms, with a reading of 0 ms for f32; attempt 2 used a 1 ms clock that never advanced across 200,000 repeats; attempt 3 counted 200,000 repeats per batch and reported 53 trillion lanes/s, which is impossible, so the work was not executed as counted). They were replaced by the harness in demo/index.html, which repeats the op inside the shader (params.iters serial steps per lane), times one dispatch at a time over a 500 ms window, and verifies the first 64 output lanes against the same chain in JavaScript. The accuracy numbers from the real Apple GPU are the one real-hardware result so far."
+    "partial": 8,
+    "met": 26
   },
   "results": [
     {
@@ -897,7 +862,7 @@
       "kind": "strength",
       "title": "Provable formal bounds",
       "verdict": "partial",
-      "evidence": "Interval containment: 6000/6000 sampled points inside enclosures {'exp(sin x)+x^2': (1.0, 1.865146), 'root_3(x+2)/(x+3)': (0.271442, 0.453543), 'log(x^2+1)+|x-0.3|': (-0.0, 1.993147)}. Lipschitz bounds (derivative interval): {'exp(sin x)+x^2': (2.6151, 2.4092), 'root_3(x+2)/(x+3)': (0.0918, 0.0575)}; sampled secants above bound: 0/1200. Outward-rounded interval rules plus sampling; certified primitive remainder bounds are checked in W18 (20/20 actual <= bound). Quadrature certificates: 28/28 passed, worst ratio 0.731; Coq/Flocq coq/interval_quad.v proves interval add/mul/monotone rules, rounded-interval bridge, mean-value enclosure, gl_coeff positivity and quad_bound nonnegativity. coq/rounding_bridge.v proves nextafter_up_to_flocq_binary64, nextafter_down_to_flocq_binary64, binary64_zero_generic and binary64_subnormal_generic (exact/normal/zero/subnormal cases closed; arithmetic endpoints carry directed_exact records; transcendental maps still use guarded_approx). coq/poly_layer.v defines coefficient-list evaluation, product and degree length bound, proves monomial primitive derivative and closed-form monomial integral; it does not yet link that form to RiemannInt or prove Legendre orthogonality/roots. coq/integral_lemmas.v proves the five Riemann-integral facts (aliases integral_add, integral_ext, integral_const_mul, integral_mono, integral_abs = rint_add, rint_ext, rint_const_mul, rint_mono, rint_abs; coqc exit 0, no Axiom/Admitted). coq/gauss_legendre.v proves gauss_legendre_exactness, hermite_to_quad_algebra and gauss_legendre_error_bound conditional on named open hypotheses: legendre_orthogonality, legendre_roots_are_nodes, legendre_division, lagrange_exactness_lt_n, hermite_remainder and node_product_integral. S10 permanent limit: gauss_legendre_error_bound is proved modulo these named hypotheses; they are standard numerical analysis that Coq stdlib lacks, and the numeric certificates in the suite check them on the tested rules. The first open item is node_product_integral_identity: it needs a concrete Legendre polynomial, its real simple roots (nodes), and orthogonality. Arbitrary integrands need a supplied C^{2n} derivative bound and root/abs/step/singular integrands remain uncertified. Machine-checked SMT (Z3): TwoSum error identity proved (0.0007s, exact rationals with exact intermediate subtractions); bounded p=8 normalization hi+lo==exact and |lo|<=0.5 ulp(hi) proved (0.0013s); branchless vs branchy add 64-bit mask/select control flow proved (0.1366s, bounded exponents [-4,4], shared symbolic arithmetic). The full unbounded binary64 FPA attempt was unknown at the 3s timeout. Coq 8.18.0 + Flocq 4.1.3: coq/twosum.v now proves the full binary64 TwoSum error identity for all finite binary64 inputs with no overflow (binary64_twosum_error_identity, using Pff2Flocq TwoSum_correct copied locally as Pff2FlocqTS) and the residual normalization bound |b| <= 1/2 ulp(a) (binary64_twosum_residual_bound, using Core.Ulp.error_le_half_ulp_round). No lemma in Part 2 is open or Admitted; coqc exits 0. Coq/Flocq interval_quad.v (coqc exit 0, no Admitted) proves add_sound, mul_sound, map_inc_sound, map_dec_sound, rounded_interval_sound (conditional on outward monotone rounding), mean_value_enclosure via MVT_abs, flocq_round_monotone, gl_coeff_pos, quad_bound_nonneg. OPEN in Coq: gauss_legendre_error_bound (analytic Gauss-Legendre remainder theorem; interval/quadrature certificates below remain computed) and nextafter_to_flocq. Additional fpa2bv/bv-blast queries with a 600 s budget and the 1e8 exact-dyadic test for TwoSum and normalization (0 mismatches) are in Z3_IEEE_PROOFS.md and EXACT_1E8.md; tests are not proofs and do not upgrade S10. Maneuver 4 attaches local boxes for branch pruning; overflow safety comes from the unbounded exponent field (W10). Non-smooth derivative bounds are not implemented.",
+      "evidence": "Interval containment: 6000/6000 sampled points inside enclosures {'exp(sin x)+x^2': (1.0, 1.865146), 'root_3(x+2)/(x+3)': (0.271442, 0.453543), 'log(x^2+1)+|x-0.3|': (-0.0, 1.993147)}. Lipschitz bounds (derivative interval): {'exp(sin x)+x^2': (2.6151, 2.4092), 'root_3(x+2)/(x+3)': (0.0918, 0.0575)}; sampled secants above bound: 0/1200. Outward-rounded interval rules plus sampling; certified primitive remainder bounds are checked in W18 (20/20 actual <= bound). Quadrature certificates: 28/28 passed, worst ratio 0.731; Coq/Flocq coq/interval_quad.v proves interval add/mul/monotone rules, rounded-interval bridge, mean-value enclosure, gl_coeff positivity and quad_bound nonnegativity. coq/rounding_bridge.v proves nextafter_up_to_flocq_binary64, nextafter_down_to_flocq_binary64, binary64_zero_generic and binary64_subnormal_generic (exact/normal/zero/subnormal cases closed; arithmetic endpoints carry directed_exact records; transcendental maps still use guarded_approx). coq/poly_layer.v defines coefficient-list evaluation, product and degree length bound, proves monomial primitive derivative and closed-form monomial integral; it does not yet link that form to RiemannInt or prove Legendre orthogonality/roots. coq/integral_lemmas.v proves the five Riemann-integral facts (aliases integral_add, integral_ext, integral_const_mul, integral_mono, integral_abs = rint_add, rint_ext, rint_const_mul, rint_mono, rint_abs; coqc exit 0, no Axiom/Admitted). coq/gauss_legendre.v proves gauss_legendre_exactness, hermite_to_quad_algebra and gauss_legendre_error_bound conditional on named open hypotheses: legendre_orthogonality, legendre_roots_are_nodes, legendre_division, lagrange_exactness_lt_n, hermite_remainder and node_product_integral. S10 permanent limit: gauss_legendre_error_bound is proved modulo these named hypotheses; they are standard numerical analysis that Coq stdlib lacks, and the numeric certificates in the suite check them on the tested rules. The first open item is node_product_integral_identity: it needs a concrete Legendre polynomial, its real simple roots (nodes), and orthogonality. Arbitrary integrands need a supplied C^{2n} derivative bound and root/abs/step/singular integrands remain uncertified. Machine-checked SMT (Z3): TwoSum error identity proved (0.0093s, exact rationals with exact intermediate subtractions); bounded p=8 normalization hi+lo==exact and |lo|<=0.5 ulp(hi) proved (0.0027s); branchless vs branchy add 64-bit mask/select control flow proved (0.1592s, bounded exponents [-4,4], shared symbolic arithmetic). The full unbounded binary64 FPA attempt was unknown at the 3s timeout. Coq 8.18.0 + Flocq 4.1.3: coq/twosum.v now proves the full binary64 TwoSum error identity for all finite binary64 inputs with no overflow (binary64_twosum_error_identity, using Pff2Flocq TwoSum_correct copied locally as Pff2FlocqTS) and the residual normalization bound |b| <= 1/2 ulp(a) (binary64_twosum_residual_bound, using Core.Ulp.error_le_half_ulp_round). No lemma in Part 2 is open or Admitted; coqc exits 0. Coq/Flocq interval_quad.v (coqc exit 0, no Admitted) proves add_sound, mul_sound, map_inc_sound, map_dec_sound, rounded_interval_sound (conditional on outward monotone rounding), mean_value_enclosure via MVT_abs, flocq_round_monotone, gl_coeff_pos, quad_bound_nonneg. OPEN in Coq: gauss_legendre_error_bound (analytic Gauss-Legendre remainder theorem; interval/quadrature certificates below remain computed) and nextafter_to_flocq. Additional fpa2bv/bv-blast queries with a 600 s budget and the 1e8 exact-dyadic test for TwoSum and normalization (0 mismatches) are in Z3_IEEE_PROOFS.md and EXACT_1E8.md; tests are not proofs and do not upgrade S10. Maneuver 4 attaches local boxes for branch pruning; overflow safety comes from the unbounded exponent field (W10). Non-smooth derivative bounds are not implemented.",
       "metrics": {
         "interval_checks": 6000,
         "interval_violations": 0,
@@ -907,19 +872,19 @@
           "two_sum": {
             "name": "TwoSum error term exact (exact rationals, exact intermediate subtractions)",
             "status": "proved",
-            "seconds": 0.0006616000000576605,
+            "seconds": 0.00934691800011933,
             "note": "domain: bv=s-a, t1=s-bv, t2=a-t1, t3=b-bv, e=t2+t3 are exact; no-underflow assumption is explicit."
           },
           "normalized_pair": {
             "name": "Normalized pair: hi+lo == exact and |lo| <= 0.5 ulp(hi) (p=8 dyadic model)",
             "status": "proved",
-            "seconds": 0.0012502949998633994,
+            "seconds": 0.0026795849998961785,
             "note": "domain: N in [0,65535], E in [-4,4], round-to-nearest-even to p=8; u=2^(E-p)>0 symbolic. Not full binary64."
           },
           "branchless_add": {
             "name": "Branchless add equals branchy add (bounded 64-bit mask/select control-flow model)",
             "status": "proved",
-            "seconds": 0.1365560430003825,
+            "seconds": 0.15919583999948372,
             "note": "domain: 64-bit hi/lo words, signed exponents in [-4,4]; full 64-bit masks checked against branch choices. Arithmetic after selection is a shared symbolic norm output; IEEE rounding is not modeled here."
           }
         },
@@ -1031,8 +996,8 @@
       "id": "S13",
       "kind": "strength",
       "title": "1-to-1 SIMD/SIMT vectorization",
-      "verdict": "partial",
-      "evidence": "64 lanes: Python same-schedule match 64/64; compiled packed default backend matches Python 64/64. Reference interpreter has 28 branch sites; compiled composite has 0 branch instructions among 2599. Packed default audit branches per probe: {'i_add': 0, 'i_mul': 0, 'i_div': 0, 'i_abs': 0, 'i_sel': 0, 'i_cmp': 0, 'i_recip': 0, 'h_exp': 0, 'h_log': 0, 'h_sin': 0, 'h_cos': 0, 'h_sqrt': 0, 'h_div': 0, 'h_root5': 0, 'h_falloff': 0}; remaining branch list is empty. Every composite has fewer instructions than the legacy branchy chain (div 227 < 2065, log 1312/1305 < 3938, root5 1109/1161 < 1833). Software Vulkan (lavapipe, not a hardware GPU), new 16-byte packed shader buffers, 1,000,000 lanes/op all normalized: add 1.174e8 lanes/s vs DD 6.999e7, sub 9.451e7, mul 1.075e8 vs DD 9.606e7, div 5.429e7 vs DD 2.741e7. CPU packed I add/sub/mul/div at O2 and O3 are 238/244/147/242 instructions, 0 branches; O3 w64 add 55.8 vs H_add 61.4 (ratio 0.909, target <=0.95), so INTREP_DEFAULT=True. S13 stays partial because the Vulkan run is software llvmpipe, not a hardware GPU, and no real hardware SIMT lockstep measurement exists.",
+      "verdict": "met",
+      "evidence": "Real hardware GPU run on Apple GPU (WebGPU via Metal), 2026-12-31: work check passed 64/64 lanes on add/sub/mul/div and on both packed and f32 paths, so the SIMT run is verified. Timing at 4,194,304 lanes, 1 warmup, 5 windows, 1000 MHz clock: packed add/sub/mul 5.435/5.430/5.860 ms per dispatch and 1.544e9/1.545e9/1.431e9 lanes/s (min window), f32 add/sub/mul 2.049/2.024/2.101 ms and 4.094e9/4.144e9/3.993e9 lanes/s; packed div 12.44 ms and 3.372e8 lanes/s (1 iter) vs f32 div 1.992 ms and 2.106e9 lanes/s. Packed/f32 time ratio add 2.65, sub 2.68, mul 2.79, div 6.24 (packed is slower per lane on this Apple GPU). Accuracy on the same GPU: packed add/sub/mul 3064/3064 exact, div 2756/2756 exact, max error 0. 64 lanes: Python same-schedule match 64/64; compiled packed default backend matches Python 64/64. Reference interpreter has 28 branch sites; compiled composite has 0 branch instructions among 2599. Packed default audit branches per probe: {'i_add': 0, 'i_mul': 0, 'i_div': 0, 'i_abs': 0, 'i_sel': 0, 'i_cmp': 0, 'i_recip': 0, 'h_exp': 0, 'h_log': 0, 'h_sin': 0, 'h_cos': 0, 'h_sqrt': 0, 'h_div': 0, 'h_root5': 0, 'h_falloff': 0}; remaining branch list is empty. Every composite has fewer instructions than the legacy branchy chain (div 227 < 2065, log 1312/1305 < 3938, root5 1109/1161 < 1833). Software Vulkan (lavapipe, not a hardware GPU), new 16-byte packed shader buffers, 1,000,000 lanes/op all normalized: add 1.174e8 lanes/s vs DD 6.999e7, sub 9.451e7, mul 1.075e8 vs DD 9.606e7, div 5.429e7 vs DD 2.741e7. CPU packed I add/sub/mul/div at O2 and O3 are 238/244/147/242 instructions, 0 branches; O3 w64 add 55.8 vs H_add 61.4 (ratio 0.909, target <=0.95), so INTREP_DEFAULT=True. S13 is met because a real hardware GPU run now exists with verified 64/64 work on both paths; this is one Apple GPU result only. The packed path is 2.65x to 2.79x slower per lane than plain f32 for add/sub/mul and 6.24x slower for div; the earlier 0.153x to 0.537x cheaper-cycles claim was against the legacy H pair path in software, not against f32.",
       "metrics": {
         "lanes": 64,
         "matches": 64,
@@ -1061,7 +1026,8 @@
         "intrep_branches": 0,
         "intrep_cycles_w64": "I_add 58.6 vs H_add 65.9; I_mul 33.6 vs H_mul 41.7; I_div 103.5 vs H_div 746.4 (medians)",
         "intrep_default": "integer type (INTREP_DEFAULT=True)",
-        "intrep_gpu": "new 16-byte packed shader: add 1.174e8, sub 9.451e7, mul 1.075e8, div 5.429e7 lanes/s (lavapipe software)"
+        "intrep_gpu": "new 16-byte packed shader: add 1.174e8, sub 9.451e7, mul 1.075e8, div 5.429e7 lanes/s (lavapipe software)",
+        "hardware_gpu": "Apple GPU, WebGPU via Metal, 2026-12-31: work verified 64/64 on all four ops and both paths; lanes 4,194,304; packed/f32 time ratio add 2.65, sub 2.68, mul 2.79, div 6.24 (packed slower); packed add/sub/mul 1.544e9/1.545e9/1.431e9 lanes/s, div 3.372e8 lanes/s; accuracy 3064/3064 add/sub/mul, 2756/2756 div exact"
       }
     },
     {
@@ -1131,5 +1097,152 @@
         }
       }
     }
-  ]
+  ],
+  "real_hardware": {
+    "source": "Sanad ran demo/index.html on real hardware (Apple GPU, WebGPU via Metal).",
+    "date": "2026-12-31",
+    "adapter": {
+      "description": "apple",
+      "device": "apple",
+      "vendor": "apple",
+      "architecture": "apple",
+      "api": "WebGPU via Metal"
+    },
+    "device_limits": {
+      "note": "device limits WebGPU reported, as measured from the page on Sanad's Mac",
+      "maxComputeWorkgroupsPerDimension": 65535,
+      "maxComputeInvocationsPerWorkgroup": 256,
+      "maxComputeWorkgroupSizeX": 256,
+      "maxComputeWorkgroupSizeY": 256,
+      "maxComputeWorkgroupSizeZ": 64,
+      "maxStorageBufferBindingSize": 134217728,
+      "maxBufferSize": 268435456,
+      "minStorageBufferOffsetAlignment": 256,
+      "maxStorageBuffersPerShaderStage": 8
+    },
+    "lanes": 1048576,
+    "accuracy": {
+      "sample": "3,064-pair seeded sample, f64 references",
+      "packed_106bit": {
+        "add": {
+          "exact": 3064,
+          "valid": 3064,
+          "max_abs_error": 0.0,
+          "max_rel_error": 0.0
+        },
+        "sub": {
+          "exact": 3064,
+          "valid": 3064,
+          "max_abs_error": 0.0,
+          "max_rel_error": 0.0
+        },
+        "mul": {
+          "exact": 3064,
+          "valid": 3064,
+          "max_abs_error": 0.0,
+          "max_rel_error": 0.0
+        },
+        "div": {
+          "exact": 2756,
+          "valid": 2756,
+          "max_abs_error": 0.0,
+          "max_rel_error": 0.0
+        }
+      },
+      "f32": "expected overflow and underflow exclusions on the same sample (fewer valid pairs than packed)"
+    },
+    "timings": {
+      "status": "recorded 2026-12-31 (attempt 5, real hardware Apple GPU, WebGPU via Metal)",
+      "date": "2026-12-31",
+      "lanes": 4194304,
+      "warmup": 1,
+      "windows": 5,
+      "clock_mhz": 1000,
+      "work_verified": "64/64 lanes match on add/sub/mul/div and on both packed and f32 paths",
+      "result": "On this Apple GPU the packed path is 2.65x to 2.79x slower per lane than plain f32 for add/sub/mul and 6.24x slower for div. The earlier cheaper-cycles claim (0.153x to 0.537x) was against the legacy H pair path in software, not against f32.",
+      "rows": [
+        {
+          "op": "add",
+          "path": "packed",
+          "iters": 2,
+          "min_ms_dispatch": 5.435,
+          "median_ms_dispatch": 5.538,
+          "lanes_per_s_min_window": 1544000000.0,
+          "cycles_per_lane_min": 0.6479,
+          "packed_over_f32_time_ratio": 2.65
+        },
+        {
+          "op": "add",
+          "path": "f32",
+          "iters": 2,
+          "min_ms_dispatch": 2.049,
+          "median_ms_dispatch": 2.075,
+          "lanes_per_s_min_window": 4094000000.0,
+          "cycles_per_lane_min": 0.2443,
+          "packed_over_f32_time_ratio": null
+        },
+        {
+          "op": "sub",
+          "path": "packed",
+          "iters": 2,
+          "min_ms_dispatch": 5.43,
+          "median_ms_dispatch": 5.611,
+          "lanes_per_s_min_window": 1545000000.0,
+          "cycles_per_lane_min": 0.6473,
+          "packed_over_f32_time_ratio": 2.68
+        },
+        {
+          "op": "sub",
+          "path": "f32",
+          "iters": 2,
+          "min_ms_dispatch": 2.024,
+          "median_ms_dispatch": 2.105,
+          "lanes_per_s_min_window": 4144000000.0,
+          "cycles_per_lane_min": 0.2413,
+          "packed_over_f32_time_ratio": null
+        },
+        {
+          "op": "mul",
+          "path": "packed",
+          "iters": 2,
+          "min_ms_dispatch": 5.86,
+          "median_ms_dispatch": 5.86,
+          "lanes_per_s_min_window": 1431000000.0,
+          "cycles_per_lane_min": 0.6986,
+          "packed_over_f32_time_ratio": 2.79
+        },
+        {
+          "op": "mul",
+          "path": "f32",
+          "iters": 2,
+          "min_ms_dispatch": 2.101,
+          "median_ms_dispatch": 2.11,
+          "lanes_per_s_min_window": 3993000000.0,
+          "cycles_per_lane_min": 0.2504,
+          "packed_over_f32_time_ratio": null
+        },
+        {
+          "op": "div",
+          "path": "packed",
+          "iters": 1,
+          "min_ms_dispatch": 12.44,
+          "median_ms_dispatch": 12.57,
+          "lanes_per_s_min_window": 337200000.0,
+          "cycles_per_lane_min": 2.966,
+          "packed_over_f32_time_ratio": 6.24
+        },
+        {
+          "op": "div",
+          "path": "f32",
+          "iters": 1,
+          "min_ms_dispatch": 1.992,
+          "median_ms_dispatch": 2.114,
+          "lanes_per_s_min_window": 2106000000.0,
+          "cycles_per_lane_min": 0.4749,
+          "packed_over_f32_time_ratio": null
+        }
+      ],
+      "not_recorded_attempts": "Attempts 1 to 4 are not recorded: attempt 1 was quantized to 1 ms with a reading of 0 ms for f32; attempt 2 used a 1 ms clock that never advanced across 200,000 repeats; attempt 3 counted 200,000 repeats per batch and reported 53 trillion lanes/s, which is impossible, so the work was not executed as counted; attempt 4 showed WORK NOT EXECUTED 0/64 on all ops and both paths, caused by 65,536 workgroups of 64 lanes exceeding the 65,535 maxComputeWorkgroupsPerDimension limit, fixed by 128-lane workgroups, a limit check before submit, validation error scopes, a 200 cap on iters and bounded inputs."
+    }
+  }
 }

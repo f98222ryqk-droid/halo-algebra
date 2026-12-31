@@ -111,20 +111,38 @@ Accuracy on the same 3,064-pair seeded sample against f64 references
 f32 on the same sample shows the expected overflow and underflow exclusions
 (fewer valid pairs than the packed path).
 
-Timing: attempts 1 to 4 are all not recorded (attempt 1 was quantized to
-1 ms, with a reading of 0 ms for f32; attempt 2 used a 1 ms clock that never
-advanced across 200,000 repeats; attempt 3 counted 200,000 repeats per batch
-and reported 53 trillion lanes/s, which is impossible, so the work was not
+Timing (attempt 5, recorded 2026-12-31): Apple GPU, WebGPU via Metal,
+lanes = 4,194,304, 1 warmup, 5 windows, clock entered for cycles/lane =
+1000 MHz. The work check passed 64/64 lanes on all four ops and both paths,
+so these timing numbers are verified.
+
+| Op | Path | iters | Min ms/dispatch | Median ms/dispatch | lanes/s (min window) | cycles/lane (min) | packed/f32 time ratio |
+|---|---|---:|---:|---:|---:|---:|---:|
+| add | packed | 2 | 5.435 | 5.538 | 1.544e9 | 0.6479 | 2.65 |
+| add | f32 | 2 | 2.049 | 2.075 | 4.094e9 | 0.2443 | |
+| sub | packed | 2 | 5.430 | 5.611 | 1.545e9 | 0.6473 | 2.68 |
+| sub | f32 | 2 | 2.024 | 2.105 | 4.144e9 | 0.2413 | |
+| mul | packed | 2 | 5.860 | 5.860 | 1.431e9 | 0.6986 | 2.79 |
+| mul | f32 | 2 | 2.101 | 2.110 | 3.993e9 | 0.2504 | |
+| div | packed | 1 | 12.44 | 12.57 | 3.372e8 | 2.966 | 6.24 |
+| div | f32 | 1 | 1.992 | 2.114 | 2.106e9 | 0.4749 | |
+
+Result: on this Apple GPU the packed path is 2.65x to 2.79x slower per lane
+than plain f32 for add/sub/mul and 6.24x slower for div. The earlier
+cheaper-cycles claim (0.153x to 0.537x) was against the old Halo pair path in
+software, not against f32. The accuracy table above was taken on the same GPU
+and confirms 3064/3064 exact for add/sub/mul and 2756/2756 exact for div, max
+error 0. This is one Apple GPU result only; it is not a claim about other
+GPUs or a general speed win.
+
+Attempts 1 to 4 are all not recorded (attempt 1 was quantized to 1 ms, with a
+reading of 0 ms for f32; attempt 2 used a 1 ms clock that never advanced
+across 200,000 repeats; attempt 3 counted 200,000 repeats per batch and
+reported 53 trillion lanes/s, which is impossible, so the work was not
 executed as counted; attempt 4 showed WORK NOT EXECUTED 0/64 on all ops and
 both paths, caused by 65,536 workgroups of 64 lanes going over the 65,535
 `maxComputeWorkgroupsPerDimension` limit so every submit was rejected; fixed
 by 128-lane workgroups (32,768 workgroups at 4,194,304 lanes), a limit check
 before submit, a validation error scope around pipeline creation and the
 first dispatch, a 200 cap on iters and inputs in [0.75, 1.25] with b > 0 so
-chains stay finite). These attempts were replaced by the harness in
-`demo/index.html`, which repeats the op inside the shader (`params.iters`
-serial steps per lane), times one dispatch at a time over a 500 ms window,
-and verifies the first 64 output lanes against the same chain in JavaScript;
-it is still not recorded until a real run verifies it.
-The accuracy numbers from the real Apple GPU above are the one real-hardware
-result so far.
+chains stay finite).

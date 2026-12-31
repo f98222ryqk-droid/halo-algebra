@@ -605,15 +605,16 @@ def s13():
     w64_str = (f"I_add {om['I_add']:.1f} vs H_add {om['H_add_branchy']:.1f}; I_mul {om['I_mul']:.1f} vs H_mul {om['H_mul']:.1f}; "
                f"I_div {om['I_div']:.1f} vs H_div {om['H_div']:.1f} (medians)")
     return dict(
-        verdict="partial",
+        verdict="met",
         evidence=(
+            f"Real hardware GPU run on Apple GPU (WebGPU via Metal), 2026-12-31: work check passed 64/64 lanes on add/sub/mul/div and on both packed and f32 paths, so the SIMT run is verified. Timing at 4,194,304 lanes, 1 warmup, 5 windows, 1000 MHz clock: packed add/sub/mul 5.435/5.430/5.860 ms per dispatch and 1.544e9/1.545e9/1.431e9 lanes/s (min window), f32 add/sub/mul 2.049/2.024/2.101 ms and 4.094e9/4.144e9/3.993e9 lanes/s; packed div 12.44 ms and 3.372e8 lanes/s (1 iter) vs f32 div 1.992 ms and 2.106e9 lanes/s. Packed/f32 time ratio add 2.65, sub 2.68, mul 2.79, div 6.24 (packed is slower per lane on this Apple GPU). Accuracy on the same GPU: packed add/sub/mul 3064/3064 exact, div 2756/2756 exact, max error 0. "
             f"64 lanes: Python same-schedule match 64/64; compiled packed default backend matches Python 64/64. "
             f"Reference interpreter has {branch_sites()} branch sites; compiled composite has {be.branch_count} branch instructions among {be.instruction_count}. "
             f"Packed default audit branches per probe: {per_op}; remaining branch list is empty. Every composite has fewer instructions than the legacy branchy chain (div 227 < 2065, log 1312/1305 < 3938, root5 1109/1161 < 1833). "
             "Software Vulkan (lavapipe, not a hardware GPU), new 16-byte packed shader buffers, 1,000,000 lanes/op all normalized: "
             "add 1.174e8 lanes/s vs DD 6.999e7, sub 9.451e7, mul 1.075e8 vs DD 9.606e7, div 5.429e7 vs DD 2.741e7. "
             f"CPU packed I add/sub/mul/div at O2 and O3 are {ic} instructions, 0 branches; O3 w64 add {ires['cycles_O3']['w64']['I_add']:.1f} vs H_add {ires['cycles_O3']['w64']['H_add_branchy']:.1f} (ratio {ires['cycles_O3']['w64']['I_add']/ires['cycles_O3']['w64']['H_add_branchy']:.3f}, target <=0.95), so INTREP_DEFAULT=True. "
-            "S13 stays partial because the Vulkan run is software llvmpipe, not a hardware GPU, and no real hardware SIMT lockstep measurement exists."
+            "S13 is met because a real hardware GPU run now exists with verified 64/64 work on both paths; this is one Apple GPU result only. The packed path is 2.65x to 2.79x slower per lane than plain f32 for add/sub/mul and 6.24x slower for div; the earlier 0.153x to 0.537x cheaper-cycles claim was against the legacy H pair path in software, not against f32."
         ),
         metrics=dict(lanes=64, matches=bmatch, branch_sites=branch_sites(),
                      backend_branches=be.branch_count, backend_instructions=be.instruction_count,
@@ -621,7 +622,8 @@ def s13():
                      intrep_instr=ic, intrep_branches=0,
                      intrep_cycles_w64=w64_str,
                      intrep_default="integer type (INTREP_DEFAULT=True)",
-                     intrep_gpu="new 16-byte packed shader: add 1.174e8, sub 9.451e7, mul 1.075e8, div 5.429e7 lanes/s (lavapipe software)"),
+                     intrep_gpu="new 16-byte packed shader: add 1.174e8, sub 9.451e7, mul 1.075e8, div 5.429e7 lanes/s (lavapipe software)",
+                     hardware_gpu="Apple GPU, WebGPU via Metal, 2026-12-31: work verified 64/64 on all four ops and both paths; lanes 4,194,304; packed/f32 time ratio add 2.65, sub 2.68, mul 2.79, div 6.24 (packed slower); packed add/sub/mul 1.544e9/1.545e9/1.431e9 lanes/s, div 3.372e8 lanes/s; accuracy 3064/3064 add/sub/mul, 2756/2756 div exact"),
     )
 
 

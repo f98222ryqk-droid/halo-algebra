@@ -28,7 +28,16 @@ def main() -> int:
         "summary": counts,
         "results": [asdict(r) for r in results],
     }
-    with open(os.path.join(ROOT, "results.json"), "w", encoding="utf-8") as f:
+    # Keep recorded real-hardware evidence across regenerations.
+    results_path = os.path.join(ROOT, "results.json")
+    try:
+        with open(results_path, encoding="utf-8") as f:
+            old = json.load(f)
+        if "real_hardware" in old:
+            out["real_hardware"] = old["real_hardware"]
+    except (OSError, ValueError):
+        pass
+    with open(results_path, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2, sort_keys=False)
     write_results(out)
 
