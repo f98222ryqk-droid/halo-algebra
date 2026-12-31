@@ -1,0 +1,268 @@
+#version 450
+#extension GL_ARB_gpu_shader_int64 : require
+layout(local_size_x = 64) in;
+struct H { double hi; double lo; int e; int pad; };
+struct HFP { double m; int p; };
+layout(std430, binding=0) readonly buffer IA { H a[]; };
+layout(std430, binding=1) readonly buffer IB { H b[]; };
+layout(std430, binding=2) writeonly buffer OU { H o[]; };
+const H H_LN2 = H(0.69314718055994529, 2.3190468138462996e-17, 0, 0);
+const H H_PI2 = H(0.78539816339744828, 3.061616997868383e-17, 1, 0);
+const H H_ONE = H(0.5, 0.0, 1, 0);
+const H HE0 = H(0.5, 0, 1, 0);
+const H HE1 = H(0.5, 0, 1, 0);
+const H HE2 = H(0.5, 0, 0, 0);
+const H HE3 = H(0.66666666666666663, 3.7007434154171883e-17, -2, 0);
+const H HE4 = H(0.66666666666666663, 3.7007434154171883e-17, -4, 0);
+const H HE5 = H(0.53333333333333333, 7.4014868308343768e-18, -6, 0);
+const H HE6 = H(0.71111111111111114, -2.7138785046392715e-17, -9, 0);
+const H HE7 = H(0.8126984126984127, 7.0490350769851209e-19, -12, 0);
+const H HE8 = H(0.8126984126984127, 7.0490350769851209e-19, -15, 0);
+const H HE9 = H(0.72239858906525578, -4.8716664643163838e-17, -18, 0);
+const H HE10 = H(0.57791887125220454, 4.9844510255481456e-17, -21, 0);
+const H HE11 = H(0.84060926727593399, -4.8614133223862234e-17, -25, 0);
+const H HE12 = H(0.56040617818395599, -3.240942214924149e-17, -28, 0);
+const H HE13 = H(0.6897306808417919, 5.4053428669216031e-17, -32, 0);
+const H HE14 = H(0.78826363524776222, 1.4194360280883037e-17, -36, 0);
+const H HS0 = H(0.5, 0, 1, 0);
+const H HS1 = H(-0.66666666666666663, -3.7007434154171883e-17, -2, 0);
+const H HS2 = H(0.53333333333333333, 7.4014868308343768e-18, -6, 0);
+const H HS3 = H(-0.8126984126984127, -7.0490350769851209e-19, -12, 0);
+const H HS4 = H(0.72239858906525578, -4.8716664643163838e-17, -18, 0);
+const H HS5 = H(-0.84060926727593399, 4.8614133223862234e-17, -25, 0);
+const H HS6 = H(0.6897306808417919, 5.4053428669216031e-17, -32, 0);
+const H HS7 = H(-0.84081454426427971, -7.7391641354408633e-18, -40, 0);
+const H HC0 = H(0.5, 0, 1, 0);
+const H HC1 = H(-0.5, -0, 0, 0);
+const H HC2 = H(0.66666666666666663, 3.7007434154171883e-17, -4, 0);
+const H HC3 = H(-0.71111111111111114, 2.7138785046392715e-17, -9, 0);
+const H HC4 = H(0.8126984126984127, 7.0490350769851209e-19, -15, 0);
+const H HC5 = H(-0.57791887125220454, -4.9844510255481456e-17, -21, 0);
+const H HC6 = H(0.56040617818395599, -3.240942214924149e-17, -28, 0);
+const H HC7 = H(-0.78826363524776222, -1.4194360280883037e-17, -36, 0);
+const H HC8 = H(0.84081454426427971, 7.7391641354408633e-18, -44, 0);
+
+uint64_t h_selu(int sel, uint64_t a, uint64_t b) {
+    uint64_t um = uint64_t(-int64_t(int(sel != 0)));
+    return (a & um) | (b & ~um);
+}
+double h_seld(int sel, double a, double b) {
+    uint64_t um = uint64_t(-int64_t(int(sel != 0)));
+    return uint64BitsToDouble((doubleBitsToUint64(a) & um) | (doubleBitsToUint64(b) & ~um));
+}
+int h_seli(int sel, int a, int b) {
+    int m = -int(sel != 0);
+    return (a & m) | (b & ~m);
+}
+H h_sel(int sel, H a, H b) {
+    return H(h_seld(sel, a.hi, b.hi), h_seld(sel, a.lo, b.lo), h_seli(sel, a.e, b.e), 0);
+}
+H h_zero() { return H(0.0, 0.0, 0, 0); }
+double h_pow2i_bl(int k) {
+    int hi = int(k > 1023);
+    int lo = int(k < -1022);
+    int kk = h_seli(hi, 1023, k);
+    kk = h_seli(lo, -1022, kk);
+    uint64_t u = uint64_t(1023 + kk) << 52u;
+    double r = uint64BitsToDouble(u);
+    r = h_seld(hi, 1.0, r);
+    r = h_seld(lo, 0.0, r);
+    return r;
+}
+double h_sc_bl(double x, int k) {
+    double r = x * h_pow2i_bl(k);
+    r = h_seld(int(k < -1022), 0.0, r);
+    r = h_seld(int(k > 1023), x, r);
+    return r;
+}
+HFP h_frexp_bl(double x) {
+    uint64_t u = doubleBitsToUint64(x);
+    uint64_t sign = u & 0x8000000000000000UL;
+    uint64_t bits = u & 0x7fffffffffffffffUL;
+    uint64_t re = bits >> 52u;
+    uint64_t frac = bits & 0x000fffffffffffffUL;
+    int is_sub = int(re == 0u);
+    uint64_t frac_safe = frac | uint64_t(int(frac == 0u));
+    uint high = uint(frac_safe >> 32u);
+    uint low = uint(frac_safe);
+    int msb_hi = findMSB(high);
+    int msb_lo = findMSB(low);
+    int hb = h_seli(int(high != 0u), 32 + msb_hi, msb_lo);
+    int shift = 52 - hb;
+    uint64_t sub_frac = (frac << uint64_t(shift)) & 0x000fffffffffffffUL;
+    uint64_t sub_ubits = sign | (1022UL << 52u) | sub_frac;
+    uint64_t norm_ubits = sign | (1022UL << 52u) | frac;
+    int norm_p = int(re) - 1022;
+    int sub_p = hb - 1073;
+    uint64_t mbits = h_selu(is_sub, sub_ubits, norm_ubits);
+    int p = h_seli(is_sub, sub_p, norm_p);
+    HFP r; r.m = uint64BitsToDouble(mbits); r.p = p; return r;
+}
+void h_two_sum(double a, double b, out double s, out double e) {
+    double x = a + b;
+    double bv = x - a;
+    e = (a - (x - bv)) + (b - bv);
+    s = x;
+}
+void h_quick_two_sum(double a, double b, out double s, out double e) {
+    double x = a + b;
+    e = b - (x - a);
+    s = x;
+}
+H h_norm_bl(double hi, double lo, int exp) {
+    H z = h_zero();
+    double s, e;
+    h_two_sum(hi, lo, s, e);
+    int s_zero = int(s == 0.0);
+    int e_zero = int(e == 0.0);
+    double s_sel = h_seld(s_zero, e, s);
+    double e_sel = h_seld(s_zero, 0.0, e);
+    int zero1 = s_zero & e_zero;
+    HFP f = h_frexp_bl(s_sel);
+    double lo2 = h_sc_bl(e_sel, -f.p);
+    double s2, e2;
+    h_two_sum(f.m, lo2, s2, e2);
+    int s2_zero = int(s2 == 0.0);
+    int e2_zero = int(e2 == 0.0);
+    double s2_sel = h_seld(s2_zero, e2, s2);
+    double e2_sel = h_seld(s2_zero, 0.0, e2);
+    int zero2 = s2_zero & e2_zero;
+    HFP g = h_frexp_bl(s2_sel);
+    double lo3 = h_sc_bl(e2_sel, -g.p);
+    H r = H(g.m, lo3, exp + f.p + g.p, 0);
+    r = h_sel(zero1 | zero2, z, r);
+    return r;
+}
+H h_add_bl(H a, H b) {
+    int az = int(a.hi == 0.0) & int(a.lo == 0.0);
+    int bz = int(b.hi == 0.0) & int(b.lo == 0.0);
+    int swap = int(b.e > a.e);
+    H big = h_sel(swap, b, a);
+    H small = h_sel(swap, a, b);
+    int d = big.e - small.e;
+    int far = int(d > 1022);
+    int k = -d;
+    double shi = h_sc_bl(small.hi, k);
+    double slo = h_sc_bl(small.lo, k);
+    double s, e, t1, t2, q1, q2, o1, o2;
+    h_two_sum(big.hi, shi, s, e);
+    h_two_sum(big.lo, slo, t1, t2);
+    e += t1;
+    h_quick_two_sum(s, e, q1, q2);
+    q2 += t2;
+    h_quick_two_sum(q1, q2, o1, o2);
+    H sum = h_norm_bl(o1, o2, big.e);
+    sum = h_sel(far, big, sum);
+    sum = h_sel(bz, a, sum);
+    sum = h_sel(az, b, sum);
+    return sum;
+}
+H h_sub_bl(H a, H b) {
+    return h_add_bl(a, H(-b.hi, -b.lo, b.e, 0));
+}
+H h_mul_bl(H a, H b) {
+    int az = int(a.hi == 0.0) & int(a.lo == 0.0);
+    int bz = int(b.hi == 0.0) & int(b.lo == 0.0);
+    double p1 = a.hi * b.hi;
+    double p2 = fma(a.hi, b.hi, -p1);
+    p2 += a.hi * b.lo + a.lo * b.hi;
+    double q1, q2;
+    h_quick_two_sum(p1, p2, q1, q2);
+    H r = h_norm_bl(q1, q2, a.e + b.e);
+    return h_sel(az | bz, h_zero(), r);
+}
+H h_div_bl(H a, H b) {
+    int bz = int(b.hi == 0.0) & int(b.lo == 0.0);
+    H A = H(a.hi, a.lo, 0, 0);
+    H B = H(b.hi, b.lo, 0, 0);
+    double q0 = A.hi / B.hi;
+    H q = h_norm_bl(q0, 0.0, 0);
+    H r = h_sub_bl(A, h_mul_bl(B, q));
+    H c = h_norm_bl(r.hi / B.hi, r.lo / B.hi, r.e);
+    q = h_add_bl(q, c);
+    H res = h_norm_bl(q.hi, q.lo, q.e + (a.e - b.e));
+    return h_sel(bz, h_zero(), res);
+}
+H h_from_double_bl(double x) { return h_norm_bl(x, 0.0, 0); }
+double h_to_double_bl(H a) {
+    double x = h_sc_bl(a.hi + a.lo, a.e);
+    int hi = int(a.e > 1023);
+    int lo = int(a.e < -1022);
+    double inf = uint64BitsToDouble(0x7ff0000000000000UL);
+    x = h_seld(hi, inf, x);
+    x = h_seld(lo, 0.0, x);
+    return x;
+}
+H h_exp_bl(H x) {
+    double xd = h_to_double_bl(x);
+    double adj = xd >= 0.0 ? 0.5 : -0.5;
+    int k = int(xd * 1.4426950408889634 + adj);
+    H kk = h_from_double_bl(double(k));
+    H r = h_sub_bl(x, h_mul_bl(kk, H_LN2));
+    H p = HE14;
+
+    p = h_add_bl(h_mul_bl(p, r), HE13);
+    p = h_add_bl(h_mul_bl(p, r), HE12);
+    p = h_add_bl(h_mul_bl(p, r), HE11);
+    p = h_add_bl(h_mul_bl(p, r), HE10);
+    p = h_add_bl(h_mul_bl(p, r), HE9);
+    p = h_add_bl(h_mul_bl(p, r), HE8);
+    p = h_add_bl(h_mul_bl(p, r), HE7);
+    p = h_add_bl(h_mul_bl(p, r), HE6);
+    p = h_add_bl(h_mul_bl(p, r), HE5);
+    p = h_add_bl(h_mul_bl(p, r), HE4);
+    p = h_add_bl(h_mul_bl(p, r), HE3);
+    p = h_add_bl(h_mul_bl(p, r), HE2);
+    p = h_add_bl(h_mul_bl(p, r), HE1);
+    p = h_add_bl(h_mul_bl(p, r), HE0);
+    return H(p.hi, p.lo, p.e + k, 0);
+}
+H h_sin_bl(H x) {
+    double xd = h_to_double_bl(x);
+    double adj = xd >= 0.0 ? 0.5 : -0.5;
+    int k = int(xd * 0.6366197723675814 + adj);
+    H kk = h_from_double_bl(double(k));
+    H r = h_sub_bl(x, h_mul_bl(kk, H_PI2));
+    H r2 = h_mul_bl(r, r);
+    H ps = HS7;
+    ps = h_add_bl(h_mul_bl(ps, r2), HS6);
+    ps = h_add_bl(h_mul_bl(ps, r2), HS5);
+    ps = h_add_bl(h_mul_bl(ps, r2), HS4);
+    ps = h_add_bl(h_mul_bl(ps, r2), HS3);
+    ps = h_add_bl(h_mul_bl(ps, r2), HS2);
+    ps = h_add_bl(h_mul_bl(ps, r2), HS1);
+    ps = h_add_bl(h_mul_bl(ps, r2), HS0);
+    H s = h_mul_bl(r, ps);
+    H pc = HC8;
+    pc = h_add_bl(h_mul_bl(pc, r2), HC7);
+    pc = h_add_bl(h_mul_bl(pc, r2), HC6);
+    pc = h_add_bl(h_mul_bl(pc, r2), HC5);
+    pc = h_add_bl(h_mul_bl(pc, r2), HC4);
+    pc = h_add_bl(h_mul_bl(pc, r2), HC3);
+    pc = h_add_bl(h_mul_bl(pc, r2), HC2);
+    pc = h_add_bl(h_mul_bl(pc, r2), HC1);
+    pc = h_add_bl(h_mul_bl(pc, r2), HC0);
+    H cv = pc;
+    int q = k & 3;
+    H base = h_sel(q & 1, cv, s);
+    double sg = 1.0 - 2.0 * double((q >> 1) & 1);
+    return H(base.hi * sg, base.lo * sg, base.e, 0);
+}
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    H a0 = a[i];
+    H b0 = b[i];
+    H r = h_zero();
+#if HALO_OP == 0
+    r = h_add_bl(a0, b0);
+#elif HALO_OP == 1
+    r = h_mul_bl(a0, b0);
+#elif HALO_OP == 2
+    r = h_div_bl(a0, b0);
+#elif HALO_OP == 3
+    r = h_exp_bl(a0);
+#else
+    r = h_sin_bl(a0);
+#endif
+    o[i] = r;
+}

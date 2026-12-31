@@ -1,0 +1,203 @@
+{
+  "commands": [
+    "python3 tools/grade1_bench.py"
+  ],
+  "compile_flags": "gcc -O2 -mfma -ffp-contract=off -fno-tree-vectorize",
+  "accuracy_domain": "add/mul/div: positive a in [0.5,2], b magnitude in [0.5,2] (add same sign; mul/div random sign); exp/sin: x in [-8,8]",
+  "accuracy_metric": "max |v-ref| / max(1,|ref|), reference from double math",
+  "ops": {
+    "add": {
+      "instructions": {
+        "H1": {
+          "instructions": 16,
+          "branches": 0
+        },
+        "F32": {
+          "instructions": 3,
+          "branches": 0
+        }
+      },
+      "err": {
+        "H1": 0.0,
+        "F32": 1.12284383e-07
+      },
+      "cycles_per_lane": {
+        "H1": 10.761,
+        "F32": 0.923
+      },
+      "instr_ratio_H1_over_F32": 5.333333333333333,
+      "cycle_ratio_H1_over_F32": 11.65872156013001
+    },
+    "mul": {
+      "instructions": {
+        "H1": {
+          "instructions": 15,
+          "branches": 0
+        },
+        "F32": {
+          "instructions": 3,
+          "branches": 0
+        }
+      },
+      "err": {
+        "H1": 0.0,
+        "F32": 1.54833571e-07
+      },
+      "cycles_per_lane": {
+        "H1": 5.5228,
+        "F32": 1.0127
+      },
+      "instr_ratio_H1_over_F32": 5.0,
+      "cycle_ratio_H1_over_F32": 5.45354004147329
+    },
+    "div": {
+      "instructions": {
+        "H1": {
+          "instructions": 18,
+          "branches": 0
+        },
+        "F32": {
+          "instructions": 3,
+          "branches": 0
+        }
+      },
+      "err": {
+        "H1": 0.0,
+        "F32": 1.48024197e-07
+      },
+      "cycles_per_lane": {
+        "H1": 11.5317,
+        "F32": 3.1745
+      },
+      "instr_ratio_H1_over_F32": 6.0,
+      "cycle_ratio_H1_over_F32": 3.6326035596156876
+    },
+    "exp": {
+      "instructions": {
+        "H1": {
+          "instructions": 51,
+          "branches": 2
+        },
+        "F32": {
+          "instructions": 2,
+          "branches": 1
+        }
+      },
+      "err": {
+        "H1": 1.61479963e-07,
+        "F32": 2.92151677e-07
+      },
+      "cycles_per_lane": {
+        "H1": 21.1065,
+        "F32": 8.4676
+      },
+      "instr_ratio_H1_over_F32": 25.5,
+      "cycle_ratio_H1_over_F32": 2.4926189238981533
+    },
+    "sin": {
+      "instructions": {
+        "H1": {
+          "instructions": 56,
+          "branches": 3
+        },
+        "F32": {
+          "instructions": 2,
+          "branches": 1
+        }
+      },
+      "err": {
+        "H1": 3.1157613e-07,
+        "F32": 2.4125653e-07
+      },
+      "cycles_per_lane": {
+        "H1": 15.7693,
+        "F32": 11.3395
+      },
+      "instr_ratio_H1_over_F32": 28.0,
+      "cycle_ratio_H1_over_F32": 1.390652145156312
+    }
+  },
+  "ratios": {
+    "add": {
+      "instructions": 5.333333333333333,
+      "cycles": 11.65872156013001,
+      "gpu_lanes_per_s_f32_over_H1": 2.407331450170963
+    },
+    "mul": {
+      "instructions": 5.0,
+      "cycles": 5.45354004147329,
+      "gpu_lanes_per_s_f32_over_H1": 1.5319244413457338
+    },
+    "div": {
+      "instructions": 6.0,
+      "cycles": 3.6326035596156876,
+      "gpu_lanes_per_s_f32_over_H1": 1.5272233092712384
+    },
+    "exp": {
+      "instructions": 25.5,
+      "cycles": 2.4926189238981533,
+      "gpu_lanes_per_s_f32_over_H1": 2.2655946540336003
+    },
+    "sin": {
+      "instructions": 28.0,
+      "cycles": 1.390652145156312,
+      "gpu_lanes_per_s_f32_over_H1": 1.9870921262000785
+    }
+  },
+  "claimed_accuracy_class": "f32-class: mixed max relative error <= 1e-6 on stated domain",
+  "max_H1_error": 3.1157613e-07,
+  "accuracy_gate_met": true,
+  "gpu": {
+    "backend": "software Vulkan (lavapipe), not hardware GPU",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "lanes": 1000000,
+    "reps": 3,
+    "ops": {
+      "add": {
+        "g1_lanes_per_s": 88643445.0,
+        "f32_lanes_per_s": 213394153.0,
+        "ratio_f32_over_g1": 2.407331450170963,
+        "g1_status": "OK",
+        "f32_status": "OK",
+        "g1_sample": "1.25 0",
+        "f32_sample": "2.5"
+      },
+      "mul": {
+        "g1_lanes_per_s": 177609357.0,
+        "f32_lanes_per_s": 272084115.0,
+        "ratio_f32_over_g1": 1.5319244413457338,
+        "g1_status": "OK",
+        "f32_status": "OK",
+        "g1_sample": "0.375 0",
+        "f32_sample": "1.5"
+      },
+      "div": {
+        "g1_lanes_per_s": 177304179.0,
+        "f32_lanes_per_s": 270783075.0,
+        "ratio_f32_over_g1": 1.5272233092712384,
+        "g1_status": "OK",
+        "f32_status": "OK",
+        "g1_sample": "1.5 0",
+        "f32_sample": "1.5"
+      },
+      "exp": {
+        "g1_lanes_per_s": 151566684.0,
+        "f32_lanes_per_s": 343388669.0,
+        "ratio_f32_over_g1": 2.2655946540336003,
+        "g1_status": "OK",
+        "f32_status": "OK",
+        "g1_sample": "2.1170000166119074 0",
+        "f32_sample": "4.48168898"
+      },
+      "sin": {
+        "g1_lanes_per_s": 164706522.0,
+        "f32_lanes_per_s": 327287033.0,
+        "ratio_f32_over_g1": 1.9870921262000785,
+        "g1_status": "OK",
+        "f32_status": "OK",
+        "g1_sample": "0.68163855416434149 0",
+        "f32_sample": "0.997494996"
+      }
+    }
+  }
+}

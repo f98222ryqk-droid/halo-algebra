@@ -1,0 +1,338 @@
+{
+  "i_add": {
+    "-O2": {
+      "instructions": 233,
+      "bound_cycles": 249,
+      "bound_per_lane": 249,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 233,
+      "bound_cycles": 249,
+      "bound_per_lane": 249,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 58.636094
+  },
+  "i_sub": {
+    "-O2": {
+      "instructions": 242,
+      "bound_cycles": 270,
+      "bound_per_lane": 270,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 244,
+      "bound_cycles": 280,
+      "bound_per_lane": 280,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 59.901562
+  },
+  "i_mul": {
+    "-O2": {
+      "instructions": 96,
+      "bound_cycles": 102,
+      "bound_per_lane": 102,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 96,
+      "bound_cycles": 102,
+      "bound_per_lane": 102,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 33.647656
+  },
+  "i_div": {
+    "-O2": {
+      "instructions": 212,
+      "bound_cycles": 308,
+      "bound_per_lane": 308,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 212,
+      "bound_cycles": 308,
+      "bound_per_lane": 308,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 103.459688
+  },
+  "i_abs": {
+    "-O2": {
+      "instructions": 5,
+      "bound_cycles": 5,
+      "bound_per_lane": 5,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 5,
+      "bound_cycles": 5,
+      "bound_per_lane": 5,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": null
+  },
+  "i_sel": {
+    "-O2": {
+      "instructions": 4,
+      "bound_cycles": 4,
+      "bound_per_lane": 4,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 4,
+      "bound_cycles": 4,
+      "bound_per_lane": 4,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": null
+  },
+  "i_cmp": {
+    "-O2": {
+      "instructions": 29,
+      "bound_cycles": 29,
+      "bound_per_lane": 29,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 29,
+      "bound_cycles": 29,
+      "bound_per_lane": 29,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": null
+  },
+  "i_recip": {
+    "-O2": {
+      "instructions": 215,
+      "bound_cycles": 310,
+      "bound_per_lane": 310,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 215,
+      "bound_cycles": 310,
+      "bound_per_lane": 310,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": null
+  },
+  "i_fma": {
+    "-O2": {
+      "instructions": 293,
+      "bound_cycles": 437,
+      "bound_per_lane": 437,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 293,
+      "bound_cycles": 437,
+      "bound_per_lane": 437,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": null
+  },
+  "h_exp": {
+    "-O2": {
+      "instructions": 670,
+      "bound_cycles": 1962,
+      "bound_per_lane": 1962,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 670,
+      "bound_cycles": 1962,
+      "bound_per_lane": 1962,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 750.353906
+  },
+  "h_log": {
+    "-O2": {
+      "instructions": 860,
+      "bound_cycles": 3033,
+      "bound_per_lane": 3033,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 860,
+      "bound_cycles": 3033,
+      "bound_per_lane": 3033,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 713.542578
+  },
+  "h_sin": {
+    "-O2": {
+      "instructions": 815,
+      "bound_cycles": 2327,
+      "bound_per_lane": 2327,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 815,
+      "bound_cycles": 2327,
+      "bound_per_lane": 2327,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 802.871875
+  },
+  "h_cos": {
+    "-O2": {
+      "instructions": 825,
+      "bound_cycles": 2333,
+      "bound_per_lane": 2333,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 825,
+      "bound_cycles": 2333,
+      "bound_per_lane": 2333,
+      "functions": 1,
+      "reachable_functions": 1,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 787.987891
+  },
+  "h_sqrt": {
+    "-O2": {
+      "instructions": 6059,
+      "bound_cycles": 8168,
+      "bound_per_lane": 8168,
+      "functions": 4,
+      "reachable_functions": 4,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 6059,
+      "bound_cycles": 8168,
+      "bound_per_lane": 8168,
+      "functions": 4,
+      "reachable_functions": 4,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 3376.313281
+  },
+  "h_root5": {
+    "-O2": {
+      "instructions": 10350,
+      "bound_cycles": 13736,
+      "bound_per_lane": 13736,
+      "functions": 4,
+      "reachable_functions": 4,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 9630,
+      "bound_cycles": 12728,
+      "bound_per_lane": 12728,
+      "functions": 5,
+      "reachable_functions": 5,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 3586.441016
+  },
+  "h_falloff": {
+    "-O2": {
+      "instructions": 1622,
+      "bound_cycles": 4521,
+      "bound_per_lane": 4521,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "-O3": {
+      "instructions": 1622,
+      "bound_cycles": 4525,
+      "bound_per_lane": 4525,
+      "functions": 2,
+      "reachable_functions": 2,
+      "unknown": {},
+      "external": []
+    },
+    "measured_median": 1622.633594
+  }
+}

@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halo Algebra — WebGPU packed-number demo</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 24px auto; max-width: 1100px; padding: 0 16px; line-height: 1.45; }
+  h1 { font-size: 1.45rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 22px 0 6px; }
+  .sub { color: #888; margin: 0 0 14px; font-size: 0.92rem; }
+  .panel { border: 1px solid #8884; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+  .row { margin: 6px 0; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  .bad { color: #b3261e; font-weight: 600; }
+  .warn { color: #9a6700; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.86rem; margin-top: 6px; }
+  th, td { border: 1px solid #8884; padding: 4px 7px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { background: #8881; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+  pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+  input[type=number], select { padding: 3px 6px; font: inherit; }
+  button { padding: 6px 12px; font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid #8888; background: #8882; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #gpu-msg { white-space: pre-wrap; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<h1>Halo Algebra — packed 106-bit numbers on WebGPU</h1>
+<p class="sub">A self-contained browser demo. No build step, no server, no external scripts. Open this file in a WebGPU browser (Chrome/Edge 113+, or Safari/Firefox with WebGPU) on the machine whose GPU you want to measure.</p>
+
+<div class="panel">
+  <div class="row"><b>WebGPU row:</b> <span id="webgpu-present">checking…</span></div>
+  <div class="row"><b>GPU:</b> <span id="gpu-name">—</span></div>
+  <div class="row" id="gpu-msg"></div>
+</div>
+
+<div class="panel">
+  <div class="row">
+    <label>Lanes per launch:
+      <select id="lanes">
+        <option value="65536">65,536 (2^16)</option>
+        <option value="262144">262,144 (2^18)</option>
+        <option value="1048576" selected>1,048,576 (2^20, default)</option>
+      </select>
+    </label>
+    &nbsp;&nbsp;
+    <label>GPU clock for cycles/lane:
+      <input id="clock" type="number" value="1000" min="50" max="5000" step="10" style="width:80px"> MHz
+    </label>
+    &nbsp;&nbsp;
+    <button id="run-perf">Run timing benchmark</button>
+    <button id="run-acc">Run accuracy check</button>
+  </div>
+  <div class="row sub" style="margin:0">Cycles per lane uses the MHz value you enter: <code>cycles/lane = min_ms × clock_MHz × 1000 / lanes</code>. WebGPU does not expose the GPU clock, so this number is an estimate tied to the clock you enter. Lanes/s and wall time need no assumption.</div>
+  <div id="status" class="row mono"></div>
+</div>
+
+<h2>Timing: packed Halo vs plain f32</h2>
+<p class="sub">Both paths run the same input buffer (same f32 input values, converted to the packed 16-byte type on the host for the packed path). Minimum and median of 7 timed runs after 2 warmups. Ratio is packed ÷ f32 (higher means packed costs more; lower is better for packed).</p>
+<div id="perf-out" class="panel">Not run yet.</div>
+
+<h2>Accuracy: packed Halo and f32 against f64 references</h2>
+<p class="sub">Fixed seeded sample of 3,064 pairs in the same categories as the CPU gate (8×8 special values + 3,000 random: zero, subnormal, near-equal, cancellation, same-value). References are computed in JavaScript f64 doubles. For the packed path, inputs are the full f64 sample values; for f32, inputs are the f32-rounded values and the reference is computed on those f32 values in f64. “Exact” means the packed result converted to f64 equals the reference double (for f32: equals the correctly rounded f32 of the reference). Division pairs with b = 0 are excluded and counted.</p>
+<div id="acc-out" class="panel">Not run yet.</div>
+
+<h2>If WebGPU is not available</h2>
+<div class="panel">
+  <div class="row" id="fallback-msg">If <code>navigator.gpu</code> is missing (or no adapter is returned), this button runs the same packed math in plain JavaScript (u32-limb port of the WGSL) and reports accuracy + JS throughput so the page is not dead.</div>
+  <div class="row"><button id="run-fallback">Run pure-JS reference</button></div>
+  <div id="fallback-out"></div>
+</div>
+
+<h2>What the number is, and what to compare</h2>
+<div class="panel">
+  <p><b>The number.</b> A Halo number is 16 bytes: a 64-bit high word and a 64-bit low word. Bit 63 of the high word is a nonzero tag; bit 62 is the sign; bits 61..42 are a 20-bit biased exponent (bias 524288, range −524288..524287); bits 41..0 are the top 42 bits of a 106-bit normalized mantissa; the low 64 bits are the rest of the mantissa. The value is <code>(−1)^sign × (M / 2^106) × 2^e</code> with <code>M ∈ [2^105, 2^106)</code>; zero is all zero bits. Values have about 106 mantissa bits (about 32 decimal digits) and an exponent far wider than f32 or f64, so intermediate products do not overflow for normal graphics/physics ranges. This demo uses four branch-free primitives — add, sub, mul, div — ported to WGSL as pairs of u32 words (WebGPU has no 128-bit integer type).</p>
+  <p><b>What to compare.</b> Compare the <b>packed path against the f32 path</b> on the same lanes: <b>lanes per second</b> (higher is faster), <b>cycles per lane</b> (lower is cheaper; uses your entered clock), and wall time. The plain f32 path is the cheap baseline; the packed path carries ~106 bits instead of 24, so it will cost more per lane. The useful question is the ratio: how many f32 lanes one packed lane costs, and how far the packed path stays from frontier f32 throughput on your real GPU. For accuracy, compare max relative error: plain f32 should be around 1e-7; the packed path should stay near f64 reference rounding (about 1e-16 or less against a f64 reference, with the extra 106-bit precision kept inside the type).</p>
+</div>
+
+<h2>Branch-free statement</h2>
+<div class="panel">
+  <p>Every packed operation in the WGSL is branch-free: the shader has no <code>if</code>, <code>for</code>, <code>while</code>, <code>loop</code> or <code>switch</code>. Compare, align, normalize, round and select all use masks and <code>select()</code>, as in <code>gpu/intrep_impl.inc.c</code>. The shader source is below (and is checked by the repository test).</p>
+  <details><summary>Show WGSL source</summary><pre id="wgsl-show"></pre></details>
+</div>
+
+<script type="wgsl" id="wgsl-src">
+// Packed 16-byte integer-mantissa Halo type in WGSL pairs of u32 words.
+// Memory layout matches struct I { uint64_t hi, lo; } in little-endian order:
+//   hi0 = hi bits 31..0, hi1 = hi bits 63..32,
+//   lo0 = lo bits 31..0, lo1 = lo bits 63..32.
+// hi1: bit31 tag, bit30 sign, bits29..10 20-bit biased exponent (bias
+// 524288), bits9..0 top 10 mantissa bits. Mantissa 106 bits:
+//   M = (lo1 << 32 | lo0) + ((hi0 & 0xffffffff) << 64) + ((hi1 & 0x3ff) << 96).
+// Every packed op below is branch-free: no if/for/while/loop/switch,
+// only arithmetic, masks and select().
+
+struct I { hi0: u32, hi1: u32, lo0: u32, lo1: u32 };
+struct C32 { s: u32, c: u32 };
+struct A128 { v: vec4<u32>, c: u32 };
+struct P2 { lo: u32, hi: u32 };
+struct Acc3 { lo: u32, hi: u32, top: u32 };
+struct U256 { a: vec4<u32>, b: vec4<u32> };
+struct ColOut { w: u32, lo: u32, hi: u32, top: u32 };
+struct Dec { sign: u32, e: i32, m: vec4<u32> };
+
+fn b2u(c: bool) -> u32 { return select(0u, 1u, c); }
+
+fn add32(a: u32, b: u32) -> C32 {
+  let s = a + b;
+  return C32(s, select(0u, 1u, s < a));
+}
+fn adc(a: u32, b: u32, cin: u32) -> C32 {
+  let s0 = a + b;
+  let c1 = select(0u, 1u, s0 < a);
+  let s = s0 + cin;
+  let c2 = select(0u, 1u, s < s0);
+  return C32(s, c1 | c2);
+}
+fn sub32(a: u32, b: u32) -> C32 {
+  let d = a - b;
+  return C32(d, select(0u, 1u, a < b));
+}
+fn sbb(a: u32, b: u32, bin: u32) -> C32 {
+  let d0 = a - b;
+  let b1 = select(0u, 1u, a < b);
+  let d = d0 - bin;
+  let b2 = select(0u, 1u, d0 < bin);
+  return C32(d, b1 | b2);
+}
+
+fn add128(a: vec4<u32>, b: vec4<u32>) -> A128 {
+  let r0 = add32(a.x, b.x);
+  let r1 = adc(a.y, b.y, r0.c);
+  let r2 = adc(a.z, b.z, r1.c);
+  let r3 = adc(a.w, b.w, r2.c);
+  return A128(vec4<u32>(r0.s, r1.s, r2.s, r3.s), r3.c);
+}
+fn sub128(a: vec4<u32>, b: vec4<u32>) -> A128 {
+  let r0 = sub32(a.x, b.x);
+  let r1 = sbb(a.y, b.y, r0.c);
+  let r2 = sbb(a.z, b.z, r1.c);
+  let r3 = sbb(a.w, b.w, r2.c);
+  return A128(vec4<u32>(r0.s, r1.s, r2.s, r3.s), r3.c);
+}
+
+fn shl128(v: vec4<u32>, n: u32) -> vec4<u32> {
+  let nz = n >= 128u;
+  let ws = (n >> 5u) & 3u;
+  let bs = n & 31u;
+  let sh = (32u - bs) & 31u;
+  let m = bs != 0u;
+  let s0 = select(v.x, v.x << bs, m);
+  let s1 = select(v.y, (v.y << bs) | (v.x >> sh), m);
+  let s2 = select(v.z, (v.z << bs) | (v.y >> sh), m);
+  let s3 = select(v.w, (v.w << bs) | (v.z >> sh), m);
+  var o = vec4<u32>(0u, 0u, 0u, 0u);
+  o.x = select(0u, s0, ws == 0u);
+  o.y = select(select(0u, s0, ws == 1u), s1, ws == 0u);
+  o.z = select(select(select(0u, s0, ws == 2u), s1, ws == 1u), s2, ws == 0u);
+  o.w = select(select(select(select(0u, s0, ws == 3u), s1, ws == 2u), s2, ws == 1u), s3, ws == 0u);
+  let zm = select(0xffffffffu, 0u, nz);
+  return vec4<u32>(o.x & zm, o.y & zm, o.z & zm, o.w & zm);
+}
+
+fn shr128(v: vec4<u32>, n: u32) -> vec4<u32> {
+  let nz = n >= 128u;
+  let ws = (n >> 5u) & 3u;
+  let bs = n & 31u;
+  let sh = (32u - bs) & 31u;
+  let m = bs != 0u;
+  let s0 = select(v.x, (v.x >> bs) | (v.y << sh), m);
+  let s1 = select(v.y, (v.y >> bs) | (v.z << sh), m);
+  let s2 = select(v.z, (v.z >> bs) | (v.w << sh), m);
+  let s3 = select(v.w, v.w >> bs, m);
+  var o = vec4<u32>(0u, 0u, 0u, 0u);
+  o.x = select(select(select(select(0u, s3, ws == 3u), s2, ws == 2u), s1, ws == 1u), s0, ws == 0u);
+  o.y = select(select(select(0u, s3, ws == 2u), s2, ws == 1u), s1, ws == 0u);
+  o.z = select(select(0u, s3, ws == 1u), s2, ws == 0u);
+  o.w = select(0u, s3, ws == 0u);
+  let zm = select(0xffffffffu, 0u, nz);
+  return vec4<u32>(o.x & zm, o.y & zm, o.z & zm, o.w & zm);
+}
+
+fn clz128(v: vec4<u32>) -> u32 {
+  let c3 = countLeadingZeros(v.w);
+  let c2 = 32u + countLeadingZeros(v.z);
+  let c1 = 64u + countLeadingZeros(v.y);
+  let c0 = 96u + countLeadingZeros(v.x);
+  var c = select(128u, c0, v.x != 0u);
+  c = select(c, c1, v.y != 0u);
+  c = select(c, c2, v.z != 0u);
+  c = select(c, c3, v.w != 0u);
+  return c;
+}
+
+// 32x32 -> 64 with 16-bit halves (WGSL has no widening multiply and no u64).
+fn mul32(x: u32, y: u32) -> P2 {
+  let a0 = x & 0xffffu;
+  let a1 = x >> 16u;
+  let b0 = y & 0xffffu;
+  let b1 = y >> 16u;
+  let p00 = a0 * b0;
+  let p01 = a0 * b1;
+  let p10 = a1 * b0;
+  let p11 = a1 * b1;
+  let mid = (p00 >> 16u) + (p01 & 0xffffu) + (p10 & 0xffffu);
+  let lo = (p00 & 0xffffu) | ((mid & 0xffffu) << 16u);
+  let hi = p11 + (p01 >> 16u) + (p10 >> 16u) + (mid >> 16u);
+  return P2(lo, hi);
+}
+fn accAdd(acc: Acc3, p: P2) -> Acc3 {
+  let s0 = add32(acc.lo, p.lo);
+  let s1 = adc(acc.hi, p.hi, s0.c);
+  return Acc3(s0.s, s1.s, acc.top + s1.c);
+}
+fn accMul(acc: Acc3, x: u32, y: u32) -> Acc3 {
+  return accAdd(acc, mul32(x, y));
+}
+fn column(d: Acc3, cLo: u32, cHi: u32, cTop: u32) -> ColOut {
+  let s0 = add32(d.lo, cLo);
+  let s1 = adc(d.hi, cHi, s0.c);
+  let s2 = adc(d.top, cTop, s1.c);
+  return ColOut(s0.s, s1.s, s2.s, s2.c);
+}
+
+// 128x128 -> 256 product (up to 212 bits used for 106-bit mantissas).
+fn mul128(a: vec4<u32>, b: vec4<u32>) -> U256 {
+  let d0 = accMul(Acc3(0u, 0u, 0u), a.x, b.x);
+
+  var d1 = Acc3(0u, 0u, 0u);
+  d1 = accMul(d1, a.x, b.y);
+  d1 = accMul(d1, a.y, b.x);
+
+  var d2 = Acc3(0u, 0u, 0u);
+  d2 = accMul(d2, a.x, b.z);
+  d2 = accMul(d2, a.y, b.y);
+  d2 = accMul(d2, a.z, b.x);
+
+  var d3 = Acc3(0u, 0u, 0u);
+  d3 = accMul(d3, a.x, b.w);
+  d3 = accMul(d3, a.y, b.z);
+  d3 = accMul(d3, a.z, b.y);
+  d3 = accMul(d3, a.w, b.x);
+
+  var d4 = Acc3(0u, 0u, 0u);
+  d4 = accMul(d4, a.y, b.w);
+  d4 = accMul(d4, a.z, b.z);
+  d4 = accMul(d4, a.w, b.y);
+
+  var d5 = Acc3(0u, 0u, 0u);
+  d5 = accMul(d5, a.z, b.w);
+  d5 = accMul(d5, a.w, b.z);
+
+  let d6 = accMul(Acc3(0u, 0u, 0u), a.w, b.w);
+
+  let c0 = column(d0, 0u, 0u, 0u);
+  let c1 = column(d1, c0.lo, c0.hi, c0.top);
+  let c2 = column(d2, c1.lo, c1.hi, c1.top);
+  let c3 = column(d3, c2.lo, c2.hi, c2.top);
+  let c4 = column(d4, c3.lo, c3.hi, c3.top);
+  let c5 = column(d5, c4.lo, c4.hi, c4.top);
+  let c6 = column(d6, c5.lo, c5.hi, c5.top);
+  return U256(vec4<u32>(c0.w, c1.w, c2.w, c3.w), vec4<u32>(c4.w, c5.w, c6.w, c6.lo));
+}
+
+fn shr105(p: U256) -> vec4<u32> {
+  let w3 = p.a.w;
+  let w4 = p.b.x;
+  let w5 = p.b.y;
+  let w6 = p.b.z;
+  let w7 = p.b.w;
+  return vec4<u32>(
+    (w3 >> 9u) | (w4 << 23u),
+    (w4 >> 9u) | (w5 << 23u),
+    (w5 >> 9u) | (w6 << 23u),
+    (w6 >> 9u) | (w7 << 23u));
+}
+fn shr106(p: U256) -> vec4<u32> {
+  let w3 = p.a.w;
+  let w4 = p.b.x;
+  let w5 = p.b.y;
+  let w6 = p.b.z;
+  let w7 = p.b.w;
+  return vec4<u32>(
+    (w3 >> 10u) | (w4 << 22u),
+    (w4 >> 10u) | (w5 << 22u),
+    (w5 >> 10u) | (w6 << 22u),
+    (w6 >> 10u) | (w7 << 22u));
+}
+fn shr104(p: U256) -> vec4<u32> {
+  let w3 = p.a.w;
+  let w4 = p.b.x;
+  let w5 = p.b.y;
+  let w6 = p.b.z;
+  let w7 = p.b.w;
+  return vec4<u32>(
+    (w3 >> 8u) | (w4 << 24u),
+    (w4 >> 8u) | (w5 << 24u),
+    (w5 >> 8u) | (w6 << 24u),
+    (w6 >> 8u) | (w7 << 24u));
+}
+
+fn unpackI(a: I) -> Dec {
+  let field = (a.hi1 >> 10u) & 0xfffffu;
+  return Dec((a.hi1 >> 30u) & 1u, i32(field) - 524288,
+             vec4<u32>(a.lo0, a.lo1, a.hi0, a.hi1 & 0x3ffu));
+}
+fn packI(e: i32, neg: u32, m: vec4<u32>) -> I {
+  let field = u32(e + 524288) & 0xfffffu;
+  let hi1 = 0x80000000u | ((neg & 1u) << 30u) | (field << 10u) | (m.w & 0x3ffu);
+  return I(m.z, hi1, m.x, m.y);
+}
+fn maskZero(r: I, zero: bool) -> I {
+  let zm = select(0xffffffffu, 0u, zero);
+  return I(r.hi0 & zm, r.hi1 & zm, r.lo0 & zm, r.lo1 & zm);
+}
+
+fn iNeg(a: I) -> I {
+  let nz = (a.hi0 | a.hi1 | a.lo0 | a.lo1) != 0u;
+  let m = select(0u, 0x40000000u, nz);
+  return I(a.hi0, a.hi1 ^ m, a.lo0, a.lo1);
+}
+
+fn iAdd(a: I, b: I) -> I {
+  let akh = a.hi1 & 0x3fffffffu;
+  let bkh = b.hi1 & 0x3fffffffu;
+  let gt = b2u(bkh > akh) |
+    (b2u(bkh == akh) & (b2u(b.hi0 > a.hi0) |
+      (b2u(b.hi0 == a.hi0) & (b2u(b.lo1 > a.lo1) |
+        (b2u(b.lo1 == a.lo1) & b2u(b.lo0 > a.lo0))))));
+  let swap = gt != 0u;
+  let bighi0 = select(a.hi0, b.hi0, swap);
+  let bighi1 = select(a.hi1, b.hi1, swap);
+  let biglo0 = select(a.lo0, b.lo0, swap);
+  let biglo1 = select(a.lo1, b.lo1, swap);
+  let smhi0 = select(b.hi0, a.hi0, swap);
+  let smhi1 = select(b.hi1, a.hi1, swap);
+  let smlo0 = select(b.lo0, a.lo0, swap);
+  let smlo1 = select(b.lo1, a.lo1, swap);
+
+  let bigE = (bighi1 >> 10u) & 0xfffffu;
+  let smE = (smhi1 >> 10u) & 0xfffffu;
+  let bn = (bighi1 >> 30u) & 1u;
+  let same = (((a.hi1 ^ b.hi1) & 0x40000000u) == 0u);
+  let dRaw = bigE - smE;
+  let d = select(110u, dRaw, dRaw <= 110u);
+
+  let big = vec4<u32>(biglo0, biglo1, bighi0, bighi1 & 0x3ffu);
+  let small = vec4<u32>(smlo0, smlo1, smhi0, smhi1 & 0x3ffu);
+  let shifted = shr128(small, d);
+  let lost = shl128(small, (128u - d) & 127u);
+  let guard = (lost.w >> 31u) & 1u;
+  let stickyRaw = b2u((lost.x | lost.y | lost.z | (lost.w & 0x7fffffffu)) != 0u);
+  let sticky = stickyRaw & b2u(d != 0u);
+
+  let sum = add128(big, shifted);
+  let carry = (sum.v.w >> 10u) & 1u;
+  let gb = b2u((guard | sticky) != 0u);
+  let dif0 = sub128(big, shifted);
+  let dif = sub128(dif0.v, vec4<u32>(gb, 0u, 0u, 0u)).v;
+  let carryEff = carry & b2u(same);
+  let sumShift = shr128(sum.v, carryEff);
+  let m = vec4<u32>(
+    select(dif.x, sumShift.x, same),
+    select(dif.y, sumShift.y, same),
+    select(dif.z, sumShift.z, same),
+    select(dif.w, sumShift.w, same));
+  let gAdd = select(guard, sum.v.x & 1u, carryEff != 0u);
+  let g = select(guard ^ sticky, gAdd, same);
+  let st = sticky | (guard & carryEff);
+  var e: i32 = i32(bigE) - 524288 + i32(carryEff);
+
+  let zero = (m.x | m.y | m.z | m.w) == 0u;
+  let clz = clz128(m);
+  let c = clz - 22u;
+  var m2 = shl128(m, c & 127u);
+  let gbit = g & 1u;
+  let gpos = shl128(vec4<u32>(1u, 0u, 0u, 0u), (c - 1u) & 127u);
+  let gm = (b2u(gbit != 0u) & b2u(c >= 1u)) != 0u;
+  let gmask = select(0u, 0xffffffffu, gm);
+  m2 = vec4<u32>(
+    m2.x | (gpos.x & gmask),
+    m2.y | (gpos.y & gmask),
+    m2.z | (gpos.z & gmask),
+    m2.w | (gpos.w & gmask));
+  e = e - i32(c);
+  let gnew = select(0u, g & 1u, c == 0u);
+  let inc = gnew & b2u((st | (m2.x & 1u)) != 0u);
+  let m3a = add128(m2, vec4<u32>(inc, 0u, 0u, 0u)).v;
+  let ovf = (m3a.w >> 10u) & 1u;
+  let m3 = vec4<u32>(
+    select(m3a.x, 0u, ovf != 0u),
+    select(m3a.y, 0u, ovf != 0u),
+    select(m3a.z, 0u, ovf != 0u),
+    select(m3a.w, 1u << 9u, ovf != 0u));
+  e = e + i32(ovf);
+  let r = packI(e, bn, m3);
+  return maskZero(r, zero);
+}
+
+fn iSub(a: I, b: I) -> I {
+  return iAdd(a, iNeg(b));
+}
+
+fn iMul(a: I, b: I) -> I {
+  let A = unpackI(a);
+  let B = unpackI(b);
+  let az = b2u((a.hi0 | a.hi1 | a.lo0 | a.lo1) == 0u);
+  let bz = b2u((b.hi0 | b.hi1 | b.lo0 | b.lo1) == 0u);
+  let zero = (az | bz) != 0u;
+  let p = mul128(A.m, B.m);
+  let top = (p.b.z >> 19u) & 1u;
+  let m106 = shr106(p);
+  let m105 = shr105(p);
+  let rb106 = (p.a.w >> 9u) & 1u;
+  let rb105 = (p.a.w >> 8u) & 1u;
+  let st106 = b2u((p.a.x | p.a.y | p.a.z | (p.a.w & 0x1ffu)) != 0u);
+  let st105 = b2u((p.a.x | p.a.y | p.a.z | (p.a.w & 0xffu)) != 0u);
+  let tp = top != 0u;
+  let m = vec4<u32>(
+    select(m105.x, m106.x, tp),
+    select(m105.y, m106.y, tp),
+    select(m105.z, m106.z, tp),
+    select(m105.w, m106.w, tp));
+  let rb = select(rb105, rb106, tp);
+  let st = select(st105, st106, tp);
+  let inc = rb & b2u((st | (m.x & 1u)) != 0u);
+  let m3a = add128(m, vec4<u32>(inc, 0u, 0u, 0u)).v;
+  let ovf = (m3a.w >> 10u) & 1u;
+  let m3 = vec4<u32>(
+    select(m3a.x, 0u, ovf != 0u),
+    select(m3a.y, 0u, ovf != 0u),
+    select(m3a.z, 0u, ovf != 0u),
+    select(m3a.w, 1u << 9u, ovf != 0u));
+  let e = A.e + B.e - i32(1u - top) + i32(ovf);
+  let r = packI(e, A.sign ^ B.sign, m3);
+  return maskZero(r, zero);
+}
+
+fn iDiv(a: I, b: I) -> I {
+  let A = unpackI(a);
+  let B = unpackI(b);
+  let az = b2u((a.hi0 | a.hi1 | a.lo0 | a.lo1) == 0u);
+  let bz = b2u((b.hi0 | b.hi1 | b.lo0 | b.lo1) == 0u);
+  let zero = (az | bz) != 0u;
+
+  // Reciprocal seed from top 24 mantissa bits in f32, then 3 fixed-point
+  // Newton steps in Q105 (R ~= (1/Bn) * 2^105, Bn in [1,2)).
+  let top24 = (B.m.z >> 18u) | ((B.m.w & 0x3ffu) << 14u);
+  let bf: f32 = f32(top24) / 8388608.0;
+  let rf: f32 = 1.0 / bf;
+  let rs: u32 = u32(rf * 8388608.0);
+  var R = vec4<u32>(0u, 0u, rs << 18u, rs >> 14u);
+
+  let two106 = vec4<u32>(0u, 0u, 0u, 1u << 10u);
+  let p1 = mul128(B.m, R);
+  let br1 = shr105(p1);
+  let t1 = sub128(two106, br1).v;
+  let q1 = mul128(R, t1);
+  R = shr105(q1);
+
+  let p2 = mul128(B.m, R);
+  let br2 = shr105(p2);
+  let t2 = sub128(two106, br2).v;
+  let q2 = mul128(R, t2);
+  R = shr105(q2);
+
+  let p3 = mul128(B.m, R);
+  let br3 = shr105(p3);
+  let t3 = sub128(two106, br3).v;
+  let q3 = mul128(R, t3);
+  R = shr105(q3);
+
+  let pf = mul128(A.m, R);
+  let ge = (pf.b.z >> 18u) & 1u;
+  let m105 = shr105(pf);
+  let m104 = shr104(pf);
+  let rb105 = (pf.a.w >> 8u) & 1u;
+  let rb104 = (pf.a.w >> 7u) & 1u;
+  let st105 = b2u((pf.a.x | pf.a.y | pf.a.z | (pf.a.w & 0xffu)) != 0u);
+  let st104 = b2u((pf.a.x | pf.a.y | pf.a.z | (pf.a.w & 0x7fu)) != 0u);
+  let gg = ge != 0u;
+  let m = vec4<u32>(
+    select(m104.x, m105.x, gg),
+    select(m104.y, m105.y, gg),
+    select(m104.z, m105.z, gg),
+    select(m104.w, m105.w, gg));
+  let rb = select(rb104, rb105, gg);
+  let st = select(st104, st105, gg);
+  let inc = rb & b2u((st | (m.x & 1u)) != 0u);
+  let m3a = add128(m, vec4<u32>(inc, 0u, 0u, 0u)).v;
+  let ovf = (m3a.w >> 10u) & 1u;
+  let m3 = vec4<u32>(
+    select(m3a.x, 0u, ovf != 0u),
+    select(m3a.y, 0u, ovf != 0u),
+    select(m3a.z, 0u, ovf != 0u),
+    select(m3a.w, 1u << 9u, ovf != 0u));
+  let e = A.e - B.e + i32(ge) + i32(ovf);
+  let r = packI(e, A.sign ^ B.sign, m3);
+  return maskZero(r, zero);
+}
+
+@group(0) @binding(0) var<storage, read> pa: array<I>;
+@group(0) @binding(1) var<storage, read> pb: array<I>;
+@group(0) @binding(2) var<storage, read> fa: array<f32>;
+@group(0) @binding(3) var<storage, read> fb: array<f32>;
+@group(0) @binding(4) var<storage, read_write> po: array<I>;
+@group(0) @binding(5) var<storage, read_write> fo: array<f32>;
+
+@compute @workgroup_size(64)
+fn packed_add(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  po[i] = iAdd(pa[i], pb[i]);
+}
+@compute @workgroup_size(64)
+fn packed_sub(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  po[i] = iSub(pa[i], pb[i]);
+}
+@compute @workgroup_size(64)
+fn packed_mul(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  po[i] = iMul(pa[i], pb[i]);
+}
+@compute @workgroup_size(64)
+fn packed_div(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  po[i] = iDiv(pa[i], pb[i]);
+}
+@compute @workgroup_size(64)
+fn f32_add(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  fo[i] = fa[i] + fb[i];
+}
+@compute @workgroup_size(64)
+fn f32_sub(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  fo[i] = fa[i] - fb[i];
+}
+@compute @workgroup_size(64)
+fn f32_mul(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  fo[i] = fa[i] * fb[i];
+}
+@compute @workgroup_size(64)
+fn f32_div(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  fo[i] = fa[i] / fb[i];
+}
+</script>
+
+<script>
+// KERNEL-BEGIN
+// Packed-Halo u32-limb kernel (pure functions; mirrors the WGSL above).
+// I layout matches gpu/intrep_impl.inc.c in little-endian memory:
+//   field I = [hi0, hi1, lo0, lo1]
+// Mantissa U128 = [w0, w1, w2, w3] = M bits 0..31, 32..63, 64..95, 96..105.
+// All operations avoid control flow (select / masks only) to mirror branch-free WGSL.
+
+const I_BIAS = 524288;
+
+function sel(c, a, b) { return c ? a : b; }
+function b2u(c) { return c ? 1 : 0; }
+
+function add32(a, b) {
+  const s = (a + b) >>> 0;
+  return [s, s < a ? 1 : 0];
+}
+function adc(a, b, cin) {
+  const s0 = (a + b) >>> 0;
+  const c1 = s0 < a ? 1 : 0;
+  const s = (s0 + cin) >>> 0;
+  const c2 = s < s0 ? 1 : 0;
+  return [s, c1 | c2];
+}
+function sub32(a, b) {
+  const d = (a - b) >>> 0;
+  return [d, a < b ? 1 : 0];
+}
+function sbb(a, b, bin) {
+  const d0 = (a - b) >>> 0;
+  const b1 = a < b ? 1 : 0;
+  const d = (d0 - bin) >>> 0;
+  const b2 = d0 < bin ? 1 : 0;
+  return [d, b1 | b2];
+}
+
+function add128(a, b) {
+  let [w0, c] = add32(a[0], b[0]);
+  let [w1, c1] = adc(a[1], b[1], c);
+  let [w2, c2] = adc(a[2], b[2], c1);
+  let [w3, c3] = adc(a[3], b[3], c2);
+  return [[w0, w1, w2, w3], c3];
+}
+function sub128(a, b) {
+  let [w0, c] = sub32(a[0], b[0]);
+  let [w1, c1] = sbb(a[1], b[1], c);
+  let [w2, c2] = sbb(a[2], b[2], c1);
+  let [w3, c3] = sbb(a[3], b[3], c2);
+  return [[w0, w1, w2, w3], c3];
+}
+
+function shl128(w, n) {
+  n >>>= 0;
+  const nz = n >= 128;
+  const ws = (n >>> 5) & 3;
+  const bs = n & 31;
+  const sh = (32 - bs) & 31;
+  const m = bs !== 0;
+  const s0 = m ? ((w[0] << bs) >>> 0) : w[0];
+  const s1 = m ? (((w[1] << bs) | (w[0] >>> sh)) >>> 0) : w[1];
+  const s2 = m ? (((w[2] << bs) | (w[1] >>> sh)) >>> 0) : w[2];
+  const s3 = m ? (((w[3] << bs) | (w[2] >>> sh)) >>> 0) : w[3];
+  let o0 = sel(ws === 0, s0, 0);
+  let o1 = sel(ws === 0, s1, sel(ws === 1, s0, 0));
+  let o2 = sel(ws === 0, s2, sel(ws === 1, s1, sel(ws === 2, s0, 0)));
+  let o3 = sel(ws === 0, s3, sel(ws === 1, s2, sel(ws === 2, s1, sel(ws === 3, s0, 0))));
+  return [sel(nz, 0, o0), sel(nz, 0, o1), sel(nz, 0, o2), sel(nz, 0, o3)];
+}
+function shr128(w, n) {
+  n >>>= 0;
+  const nz = n >= 128;
+  const ws = (n >>> 5) & 3;
+  const bs = n & 31;
+  const sh = (32 - bs) & 31;
+  const m = bs !== 0;
+  const s0 = m ? (((w[0] >>> bs) | (w[1] << sh)) >>> 0) : w[0];
+  const s1 = m ? (((w[1] >>> bs) | (w[2] << sh)) >>> 0) : w[1];
+  const s2 = m ? (((w[2] >>> bs) | (w[3] << sh)) >>> 0) : w[2];
+  const s3 = m ? (w[3] >>> bs) : w[3];
+  let o0 = sel(ws === 0, s0, sel(ws === 1, s1, sel(ws === 2, s2, sel(ws === 3, s3, 0))));
+  let o1 = sel(ws === 0, s1, sel(ws === 1, s2, sel(ws === 2, s3, 0)));
+  let o2 = sel(ws === 0, s2, sel(ws === 1, s3, 0));
+  let o3 = sel(ws === 0, s3, 0);
+  return [sel(nz, 0, o0), sel(nz, 0, o1), sel(nz, 0, o2), sel(nz, 0, o3)];
+}
+
+function clz128(w) {
+  const c3 = Math.clz32(w[3]);
+  const c2 = 32 + Math.clz32(w[2]);
+  const c1 = 64 + Math.clz32(w[1]);
+  const c0 = 96 + Math.clz32(w[0]);
+  return sel(w[3] !== 0, c3,
+    sel(w[2] !== 0, c2,
+      sel(w[1] !== 0, c1,
+        sel(w[0] !== 0, c0, 128))));
+}
+
+// 32x32 -> 64 using 16-bit halves (WGSL has no widening multiply and no u64).
+function mul32(x, y) {
+  const a0 = x & 0xffff, a1 = x >>> 16, b0 = y & 0xffff, b1 = y >>> 16;
+  const p00 = a0 * b0;
+  const p01 = a0 * b1;
+  const p10 = a1 * b0;
+  const p11 = a1 * b1;
+  const mid = (p00 >>> 16) + (p01 & 0xffff) + (p10 & 0xffff);
+  const lo = ((p00 & 0xffff) | ((mid & 0xffff) << 16)) >>> 0;
+  const hi = (p11 + (p01 >>> 16) + (p10 >>> 16) + (mid >>> 16)) >>> 0;
+  return [lo, hi];
+}
+
+function acc3Add(acc, p) {
+  let [s0, c0] = add32(acc[0], p[0]);
+  let [s1, c1] = adc(acc[1], p[1], c0);
+  const top = (acc[2] + c1) >>> 0;
+  return [s0, s1, top];
+}
+function acc3Mul(acc, x, y) {
+  return acc3Add(acc, mul32(x, y));
+}
+
+// 128x128 -> 256 product (U256 = [w0..w7]); up to 212 bits used.
+function mul128(a, b) {
+  let d0 = [0, 0, 0];
+  d0 = acc3Mul(d0, a[0], b[0]);
+
+  let d1 = [0, 0, 0];
+  d1 = acc3Mul(d1, a[0], b[1]);
+  d1 = acc3Mul(d1, a[1], b[0]);
+
+  let d2 = [0, 0, 0];
+  d2 = acc3Mul(d2, a[0], b[2]);
+  d2 = acc3Mul(d2, a[1], b[1]);
+  d2 = acc3Mul(d2, a[2], b[0]);
+
+  let d3 = [0, 0, 0];
+  d3 = acc3Mul(d3, a[0], b[3]);
+  d3 = acc3Mul(d3, a[1], b[2]);
+  d3 = acc3Mul(d3, a[2], b[1]);
+  d3 = acc3Mul(d3, a[3], b[0]);
+
+  let d4 = [0, 0, 0];
+  d4 = acc3Mul(d4, a[1], b[3]);
+  d4 = acc3Mul(d4, a[2], b[2]);
+  d4 = acc3Mul(d4, a[3], b[1]);
+
+  let d5 = [0, 0, 0];
+  d5 = acc3Mul(d5, a[2], b[3]);
+  d5 = acc3Mul(d5, a[3], b[2]);
+
+  let d6 = [0, 0, 0];
+  d6 = acc3Mul(d6, a[3], b[3]);
+
+  const diags = [d0, d1, d2, d3, d4, d5, d6];
+  const w = [0, 0, 0, 0, 0, 0, 0, 0];
+  let cLo = 0, cHi = 0, cTop = 0;
+  for (let k = 0; k < 7; k++) {
+    const d = diags[k];
+    let s0, c0, s1, c1, s2, c2;
+    [s0, c0] = add32(d[0], cLo);
+    w[k] = s0;
+    [s1, c1] = adc(d[1], cHi, c0);
+    [s2, c2] = adc(d[2], cTop, c1);
+    cLo = s1; cHi = s2; cTop = c2;
+  }
+  w[7] = cLo;
+  return w;
+}
+
+function shr256_105(p) {
+  const w3 = p[3], w4 = p[4], w5 = p[5], w6 = p[6], w7 = p[7];
+  return [
+    ((w3 >>> 9) | (w4 << 23)) >>> 0,
+    ((w4 >>> 9) | (w5 << 23)) >>> 0,
+    ((w5 >>> 9) | (w6 << 23)) >>> 0,
+    ((w6 >>> 9) | (w7 << 23)) >>> 0,
+  ];
+}
+function shr256_106(p) {
+  const w3 = p[3], w4 = p[4], w5 = p[5], w6 = p[6], w7 = p[7];
+  return [
+    ((w3 >>> 10) | (w4 << 22)) >>> 0,
+    ((w4 >>> 10) | (w5 << 22)) >>> 0,
+    ((w5 >>> 10) | (w6 << 22)) >>> 0,
+    ((w6 >>> 10) | (w7 << 22)) >>> 0,
+  ];
+}
+function shr256_104(p) {
+  const w3 = p[3], w4 = p[4], w5 = p[5], w6 = p[6], w7 = p[7];
+  return [
+    ((w3 >>> 8) | (w4 << 24)) >>> 0,
+    ((w4 >>> 8) | (w5 << 24)) >>> 0,
+    ((w5 >>> 8) | (w6 << 24)) >>> 0,
+    ((w6 >>> 8) | (w7 << 24)) >>> 0,
+  ];
+}
+
+function unpackI(a) {
+  const hi0 = a[0] >>> 0, hi1 = a[1] >>> 0, lo0 = a[2] >>> 0, lo1 = a[3] >>> 0;
+  return {
+    hi0, hi1, lo0, lo1,
+    sign: (hi1 >>> 30) & 1,
+    e: ((hi1 >>> 10) & 0xfffff) - I_BIAS,
+    m: [lo0, lo1, hi0, hi1 & 0x3ff],
+  };
+}
+function packI(e, neg, m) {
+  const field = ((e + I_BIAS) & 0xfffff) >>> 0;
+  const hi1 = (0x80000000 | ((neg & 1) << 30) | (field << 10) | (m[3] & 0x3ff)) >>> 0;
+  return [m[2] >>> 0, hi1, m[0] >>> 0, m[1] >>> 0];
+}
+
+function orMask128(a, b, mask) {
+  return [
+    (a[0] | (b[0] & mask)) >>> 0,
+    (a[1] | (b[1] & mask)) >>> 0,
+    (a[2] | (b[2] & mask)) >>> 0,
+    (a[3] | (b[3] & mask)) >>> 0,
+  ];
+}
+
+function iNeg(a) {
+  const nz = (a[0] | a[1] | a[2] | a[3]) !== 0;
+  const m = nz ? 0x40000000 : 0;
+  return [a[0] >>> 0, (a[1] ^ m) >>> 0, a[2] >>> 0, a[3] >>> 0];
+}
+function iSub(a, b) { return iAdd(a, iNeg(b)); }
+
+function iAdd(a, b) {
+  const ahi0 = a[0] >>> 0, ahi1 = a[1] >>> 0, alo0 = a[2] >>> 0, alo1 = a[3] >>> 0;
+  const bhi0 = b[0] >>> 0, bhi1 = b[1] >>> 0, blo0 = b[2] >>> 0, blo1 = b[3] >>> 0;
+  const akh = ahi1 & 0x3fffffff, bkh = bhi1 & 0x3fffffff;
+  const gt = b2u(bkh > akh) |
+    (b2u(bkh === akh) & (b2u(bhi0 > ahi0) |
+      (b2u(bhi0 === ahi0) & (b2u(blo1 > alo1) |
+        (b2u(blo1 === alo1) & b2u(blo0 > alo0))))));
+  const swap = gt !== 0;
+  const bighi0 = sel(swap, bhi0, ahi0), bighi1 = sel(swap, bhi1, ahi1);
+  const biglo0 = sel(swap, blo0, alo0), biglo1 = sel(swap, blo1, alo1);
+  const smhi0 = sel(swap, ahi0, bhi0), smhi1 = sel(swap, ahi1, bhi1);
+  const smlo0 = sel(swap, alo0, blo0), smlo1 = sel(swap, alo1, blo1);
+
+  const bigE = (bighi1 >>> 10) & 0xfffff;
+  const smE = (smhi1 >>> 10) & 0xfffff;
+  const bn = (bighi1 >>> 30) & 1;
+  const same = (((ahi1 ^ bhi1) & 0x40000000) === 0);
+  const dRaw = (bigE - smE) >>> 0;
+  const d = sel(dRaw > 110, 110, dRaw);
+
+  const big = [biglo0, biglo1, bighi0, bighi1 & 0x3ff];
+  const small = [smlo0, smlo1, smhi0, smhi1 & 0x3ff];
+  const shifted = shr128(small, d);
+  const lost = shl128(small, (128 - d) & 127);
+  const guard = (lost[3] >>> 31) & 1;
+  const stickyRaw = ((lost[0] | lost[1] | lost[2] | (lost[3] & 0x7fffffff)) !== 0) ? 1 : 0;
+  const sticky = stickyRaw & b2u(d !== 0);
+
+  let sum, sumCarry;
+  [sum, sumCarry] = add128(big, shifted);
+  const carry = (sum[3] >>> 10) & 1;
+  const gb = b2u((guard | sticky) !== 0);
+  let dif, difBorrow;
+  [dif, difBorrow] = sub128(big, shifted);
+  [dif, difBorrow] = sub128(dif, [gb, 0, 0, 0]);
+  const carryEff = carry & b2u(same);
+  const sumShift = shr128(sum, carryEff);
+  const M = [
+    sel(same, sumShift[0], dif[0]),
+    sel(same, sumShift[1], dif[1]),
+    sel(same, sumShift[2], dif[2]),
+    sel(same, sumShift[3], dif[3]),
+  ];
+  const gAdd = sel(carryEff !== 0, sum[0] & 1, guard);
+  const g = sel(same, gAdd, guard ^ sticky);
+  const st = sticky | (guard & carryEff);
+  let e = ((bigE | 0) - I_BIAS) + carryEff;
+
+  const zero = (M[0] | M[1] | M[2] | M[3]) === 0;
+  const clz = clz128(M);
+  const c = clz - 22;
+  let M2 = shl128(M, c & 127);
+  const gbit = g & 1;
+  const gpos = shl128([1, 0, 0, 0], (c - 1) & 127);
+  const gmask = (gbit !== 0 && c >= 1) ? 0xffffffff : 0;
+  M2 = orMask128(M2, gpos, gmask);
+  e -= c;
+  const gnew = (c === 0) ? (g & 1) : 0;
+  const inc = gnew & b2u((st | (M2[0] & 1)) !== 0);
+  let M3;
+  [M3, ] = add128(M2, [inc, 0, 0, 0]);
+  const ovf = (M3[3] >>> 10) & 1;
+  M3 = [
+    sel(ovf !== 0, 0, M3[0]),
+    sel(ovf !== 0, 0, M3[1]),
+    sel(ovf !== 0, 0, M3[2]),
+    sel(ovf !== 0, 1 << 9, M3[3]),
+  ];
+  e += ovf;
+
+  if (zero) return [0, 0, 0, 0];
+  return packI(e, bn, M3);
+}
+
+function iMul(a, b) {
+  const A = unpackI(a), B = unpackI(b);
+  const zero = ((a[0] | a[1] | a[2] | a[3]) === 0) || ((b[0] | b[1] | b[2] | b[3]) === 0);
+  const P = mul128(A.m, B.m);
+  const top = (P[6] >>> 19) & 1; // bit 211
+  const M106 = shr256_106(P);
+  const M105 = shr256_105(P);
+  const rb106 = (P[3] >>> 9) & 1;   // bit 105
+  const rb105 = (P[3] >>> 8) & 1;   // bit 104
+  const st106 = ((P[0] | P[1] | P[2] | (P[3] & 0x1ff)) !== 0) ? 1 : 0;
+  const st105 = ((P[0] | P[1] | P[2] | (P[3] & 0xff)) !== 0) ? 1 : 0;
+  let M = [
+    sel(top !== 0, M106[0], M105[0]),
+    sel(top !== 0, M106[1], M105[1]),
+    sel(top !== 0, M106[2], M105[2]),
+    sel(top !== 0, M106[3], M105[3]),
+  ];
+  const rb = sel(top !== 0, rb106, rb105);
+  const st = sel(top !== 0, st106, st105);
+  const inc = rb & b2u((st | (M[0] & 1)) !== 0);
+  let M3;
+  [M3, ] = add128(M, [inc, 0, 0, 0]);
+  const ovf = (M3[3] >>> 10) & 1;
+  M3 = [
+    sel(ovf !== 0, 0, M3[0]),
+    sel(ovf !== 0, 0, M3[1]),
+    sel(ovf !== 0, 0, M3[2]),
+    sel(ovf !== 0, 1 << 9, M3[3]),
+  ];
+  const e = A.e + B.e - (top !== 0 ? 0 : 1) + ovf;
+  if (zero) return [0, 0, 0, 0];
+  return packI(e, A.sign ^ B.sign, M3);
+}
+
+function iDiv(a, b) {
+  const A = unpackI(a), B = unpackI(b);
+  const zero = ((a[0] | a[1] | a[2] | a[3]) === 0) || ((b[0] | b[1] | b[2] | b[3]) === 0);
+  // Seed reciprocal from top 24 mantissa bits in f32.
+  const top24 = (((B.m[2] >>> 18) | ((B.m[3] & 0x3ff) << 14)) >>> 0);
+  const bf = Math.fround(Math.fround(top24) * Math.fround(1 / 8388608));
+  const rf = Math.fround(1 / bf);
+  const rs = Math.floor(rf * 8388608);
+  let R = [0, 0, (rs << 18) >>> 0, (rs >>> 14) >>> 0];
+  for (let it = 0; it < 3; it++) {
+    const P = mul128(B.m, R);
+    const br = shr256_105(P);
+    const two106 = [0, 0, 0, 1 << 10];
+    let t;
+    [t, ] = sub128(two106, br);
+    const P2 = mul128(R, t);
+    R = shr256_105(P2);
+  }
+  const P = mul128(A.m, R);
+  const ge = (P[6] >>> 18) & 1; // bit 210
+  const M105 = shr256_105(P);
+  const M104 = shr256_104(P);
+  const rb105 = (P[3] >>> 8) & 1; // bit 104
+  const rb104 = (P[3] >>> 7) & 1; // bit 103
+  const st105 = ((P[0] | P[1] | P[2] | (P[3] & 0xff)) !== 0) ? 1 : 0;
+  const st104 = ((P[0] | P[1] | P[2] | (P[3] & 0x7f)) !== 0) ? 1 : 0;
+  let M = [
+    sel(ge !== 0, M105[0], M104[0]),
+    sel(ge !== 0, M105[1], M104[1]),
+    sel(ge !== 0, M105[2], M104[2]),
+    sel(ge !== 0, M105[3], M104[3]),
+  ];
+  const rb = sel(ge !== 0, rb105, rb104);
+  const st = sel(ge !== 0, st105, st104);
+  const inc = rb & b2u((st | (M[0] & 1)) !== 0);
+  let M3;
+  [M3, ] = add128(M, [inc, 0, 0, 0]);
+  const ovf = (M3[3] >>> 10) & 1;
+  M3 = [
+    sel(ovf !== 0, 0, M3[0]),
+    sel(ovf !== 0, 0, M3[1]),
+    sel(ovf !== 0, 0, M3[2]),
+    sel(ovf !== 0, 1 << 9, M3[3]),
+  ];
+  const e = A.e - B.e + ge + ovf;
+  if (zero) return [0, 0, 0, 0];
+  return packI(e, A.sign ^ B.sign, M3);
+}
+
+// --- conversions (host side; BigInt is used only here, not in the kernel) ---
+const _DV = new DataView(new ArrayBuffer(8));
+function fromDouble(x) {
+  if (x === 0) return [0, 0, 0, 0];
+  _DV.setFloat64(0, x, false);
+  const hi = _DV.getUint32(0, false), lo = _DV.getUint32(4, false);
+  const sign = (hi >>> 31) & 1;
+  const re = (hi >>> 20) & 0x7ff;
+  const frac = (BigInt(hi & 0xfffff) << 32n) | BigInt(lo);
+  let m, e;
+  if (re === 0) {
+    let hb = 0;
+    for (let i = 51; i >= 0; i--) { if ((frac >> BigInt(i)) & 1n) { hb = i; break; } }
+    m = (frac << BigInt(52 - hb)) << 53n;
+    e = hb - 1073;
+  } else {
+    m = ((1n << 52n) | frac) << 53n;
+    e = re - 1022;
+  }
+  return packBig(e, sign, m);
+}
+// Fast f32-bits -> packed conversion (pure u32; no BigInt) for 2^20 lanes.
+function packFromFloat32Bits(u) {
+  const sign = (u >>> 31) & 1;
+  const re = (u >>> 23) & 0xff;
+  const frac = u & 0x7fffff;
+  const isZero = (re === 0) && (frac === 0);
+  const hb = 31 - Math.clz32(frac | 1);
+  const m24 = sel(re === 0, frac << (23 - hb), 0x800000 | frac);
+  const e = sel(re === 0, hb - 148, re - 126);
+  const w2 = (m24 << 18) >>> 0;
+  const w3 = m24 >>> 14;
+  if (isZero) return [0, 0, 0, 0];
+  return packI(e, sign, [0, 0, w2, w3]);
+}
+function fromFloat32(x) {
+  const xf = Math.fround(x);
+  if (xf === 0) return [0, 0, 0, 0];
+  _DV.setFloat32(0, xf, false);
+  return packFromFloat32Bits(_DV.getUint32(0, false));
+}
+function packBig(e, sign, m) {
+  const w0 = Number(m & 0xffffffffn) >>> 0;
+  const w1 = Number((m >> 32n) & 0xffffffffn) >>> 0;
+  const w2 = Number((m >> 64n) & 0xffffffffn) >>> 0;
+  const w3 = Number((m >> 96n) & 0xffffffffn) >>> 0;
+  return packI(e, sign, [w0, w1, w2, w3]);
+}
+function toDouble(a) {
+  const A = unpackI(a);
+  const m = A.m;
+  if ((m[0] | m[1] | m[2] | m[3]) === 0) return 0;
+  const M = (BigInt(m[3]) << 96n) | (BigInt(m[2]) << 64n) | (BigInt(m[1]) << 32n) | BigInt(m[0]);
+  let q = M >> 53n;
+  const rem = M & ((1n << 53n) - 1n);
+  const half = 1n << 52n;
+  if (rem > half || (rem === half && (q & 1n))) q += 1n;
+  let e = A.e;
+  if (q === (1n << 53n)) { q >>= 1n; e += 1; }
+  const expfield = e + 1022;
+  if (expfield >= 2047) return A.sign ? -Infinity : Infinity;
+  if (expfield <= 0) {
+    // Subnormal (or underflow to zero): round M directly to k subnormal bits.
+    const shift = BigInt(54 - expfield);
+    if (shift > 106n) return A.sign ? -0 : 0;
+    let fq = M >> shift;
+    const frem = M & ((1n << shift) - 1n);
+    const fhalf = 1n << (shift - 1n);
+    if (frem > fhalf || (frem === fhalf && (fq & 1n))) fq += 1n;
+    let shi, slo;
+    if (fq === (1n << 52n)) {
+      shi = (A.sign << 31) | (1 << 20); slo = 0;
+    } else {
+      shi = (A.sign << 31) | Number((fq >> 32n) & 0xfffffn);
+      slo = Number(fq & 0xffffffffn) >>> 0;
+    }
+    _DV.setUint32(0, shi >>> 0, false);
+    _DV.setUint32(4, slo >>> 0, false);
+    return _DV.getFloat64(0, false);
+  }
+  const hi = (A.sign << 31) | (expfield << 20) | Number((q >> 32n) & 0xfffffn);
+  const lo = Number(q & 0xffffffffn) >>> 0;
+  _DV.setUint32(0, hi >>> 0, false);
+  _DV.setUint32(4, lo, false);
+  return _DV.getFloat64(0, false);
+}
+// KERNEL-END
+
+// ---------------------------------------------------------------------------
+// Page logic
+// ---------------------------------------------------------------------------
+const WGSL = document.getElementById('wgsl-src').textContent;
+document.getElementById('wgsl-show').textContent = WGSL.trim();
+
+const OPS = ['add', 'sub', 'mul', 'div'];
+const KERNEL_OP = { add: iAdd, sub: iSub, mul: iMul, div: iDiv };
+const ENTRY_PACKED = { add: 'packed_add', sub: 'packed_sub', mul: 'packed_mul', div: 'packed_div' };
+const ENTRY_F32 = { add: 'f32_add', sub: 'f32_sub', mul: 'f32_mul', div: 'f32_div' };
+
+function fmt(x, d) {
+  d = d || 4;
+  if (typeof x !== 'number') return String(x);
+  if (!isFinite(x)) return String(x);
+  if (x === 0) return '0';
+  const ax = Math.abs(x);
+  if (ax >= 1e-3 && ax < 1e5) return x.toPrecision(d);
+  return x.toExponential(d - 1);
+}
+function setStatus(t) { document.getElementById('status').textContent = t || ''; }
+
+// Deterministic seeded PRNG (mulberry32).
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// 3,064-pair sample in the same categories as the CPU gate (8x8 specials + 3000 random).
+function makePairs() {
+  const rng = makeRng(20261231);
+  const pairs = [];
+  const special = [0.0, 5e-324, 1e-310, 1.0, -1.0, 1.2345678901234567, 1e300, -1e-300];
+  for (const a of special) for (const b of special) pairs.push([a, b]);
+  for (let i = 0; i < 3000; i++) {
+    let exp = Math.floor(rng() * 601) - 300;
+    let a = (0.5 + rng() * 1.5) * Math.pow(2, exp);
+    if (rng() < 0.5) a = -a;
+    exp = Math.floor(rng() * 601) - 300;
+    let b = (0.5 + rng() * 1.5) * Math.pow(2, exp);
+    if (rng() < 0.5) b = -b;
+    const k = i % 10;
+    if (k === 0) b = 0.0;
+    else if (k === 1) a = 0.0;
+    else if (k === 2) {
+      a = (0.5 + rng() * 1.5) * Math.pow(2, Math.floor(rng() * 53) - 1074);
+      b = (0.5 + rng() * 1.5) * Math.pow(2, Math.floor(rng() * 53) - 1074);
+    } else if (k === 3) b = a * (1.0 + Math.pow(2, -52));
+    else if (k === 4) b = -a;
+    else if (k === 5) b = a;
+    pairs.push([a, b]);
+  }
+  return pairs;
+}
+
+function refF64(op, a, b) {
+  if (op === 'add') return a + b;
+  if (op === 'sub') return a - b;
+  if (op === 'mul') return a * b;
+  return a / b;
+}
+function refF32(op, a, b) {
+  a = Math.fround(a); b = Math.fround(b);
+  // f32 arithmetic result rounded to f32 (JS double op, then round; WGPU f32
+  // div may use a slightly different rounding than double->f32, but for the
+  // reference we use the correctly rounded f32 value).
+  const r = refF64(op, a, b);
+  return Math.fround(r);
+}
+
+// Accuracy stats for a set of input pairs and results.
+// packedRes: array of I arrays (optional); f32Res: array of f32 numbers (optional).
+function accuracyStats(op, pairs, packedRes, f32Res) {
+  const p = { valid: 0, maxAbs: 0, maxRel: 0, exact: 0 };
+  const f = { valid: 0, maxAbs: 0, maxRel: 0, exact: 0 };
+  for (let i = 0; i < pairs.length; i++) {
+    const a = pairs[i][0], b = pairs[i][1];
+    if (op === 'div' && b === 0) continue;
+    if (packedRes) {
+      const ref = refF64(op, a, b);
+      const got = toDouble(packedRes[i]);
+      p.valid++;
+      const abs = Math.abs(got - ref);
+      const rel = ref === 0 ? abs : abs / Math.abs(ref);
+      if (isFinite(abs) && abs > p.maxAbs) p.maxAbs = abs;
+      if (isFinite(rel) && rel > p.maxRel) p.maxRel = rel;
+      if (Object.is(got, ref) || (got === 0 && ref === 0)) p.exact++;
+    }
+    if (f32Res) {
+      const xa = Math.fround(a), xb = Math.fround(b);
+      if (!isFinite(xa) || !isFinite(xb)) continue;
+      const ref = refF64(op, xa, xb);
+      if (!isFinite(ref)) continue;
+      const refR = Math.fround(ref);
+      if (!isFinite(refR)) continue;
+      const got = Math.fround(f32Res[i]);
+      f.valid++;
+      const abs = Math.abs(got - ref);
+      const rel = ref === 0 ? abs : abs / Math.abs(ref);
+      if (abs > f.maxAbs) f.maxAbs = abs;
+      if (rel > f.maxRel) f.maxRel = rel;
+      if (Object.is(got, refR) || (got === 0 && ref === 0)) f.exact++;
+    }
+  }
+  return { packed: p, f32: f };
+}
+
+function accuracyTableHTML(stats, total) {
+  let h = '<table><thead><tr><th>Op</th><th>Path</th><th>Valid pairs</th><th>Max abs error</th><th>Max rel error</th><th>Exact matches</th></tr></thead><tbody>';
+  for (const op of OPS) {
+    const s = stats[op];
+    if (s.packed) {
+      h += `<tr><td>${op}</td><td>packed (106-bit)</td><td>${s.packed.valid}</td><td>${fmt(s.packed.maxAbs)}</td><td>${fmt(s.packed.maxRel)}</td><td>${s.packed.exact}/${s.packed.valid}</td></tr>`;
+    }
+    if (s.f32) {
+      h += `<tr><td>${op}</td><td>f32</td><td>${s.f32.valid}</td><td>${fmt(s.f32.maxAbs)}</td><td>${fmt(s.f32.maxRel)}</td><td>${s.f32.exact}/${s.f32.valid}</td></tr>`;
+    }
+  }
+  h += '</tbody></table>';
+  const divExcluded = total - (stats.div.packed ? stats.div.packed.valid : stats.div.f32.valid);
+  h += `<div class="sub" style="margin-top:6px">Sample size: ${total} pairs. Division pairs with b = 0 excluded: ${divExcluded}. f32 valid pairs exclude inputs or results outside the f32 range (so f32 valid can be lower than packed valid). f32 max relative error can read 1 when a tiny nonzero result underflows to f32 zero; on normal-range results it is about 1e-7. f32 inputs or results outside the f32 range (overflow) are excluded from the f32 valid count.</div>`;
+  return h;
+}
+
+// --------------------------- WebGPU path -----------------------------------
+let G = null; // { adapter, device, info, limits, bgl, layout, shader, pipelines }
+
+function adapterInfoText(info) {
+  const bits = [];
+  for (const k of ['description', 'device', 'vendor', 'architecture', 'adapter_type', 'vendor_id', 'device_id', 'backend_type']) {
+    if (info && info[k] !== undefined && info[k] !== '') bits.push(`${k}=${info[k]}`);
+  }
+  return bits.join(', ') || '(adapter info not exposed)';
+}
+
+function limitsHTML(limits) {
+  const keys = ['maxComputeWorkgroupsPerDimension', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupSizeY', 'maxComputeWorkgroupSizeZ', 'maxStorageBufferBindingSize', 'maxBufferSize', 'minStorageBufferOffsetAlignment', 'maxStorageBuffersPerShaderStage'];
+  const parts = [];
+  for (const k of keys) if (limits[k] !== undefined) parts.push(`${k}=${limits[k]}`);
+  return parts.join(', ');
+}
+
+async function initGPU() {
+  const presentEl = document.getElementById('webgpu-present');
+  const nameEl = document.getElementById('gpu-name');
+  const msgEl = document.getElementById('gpu-msg');
+  document.getElementById('fallback-msg').textContent = 'If navigator.gpu is missing (or no adapter is returned), this button runs the same packed math in plain JavaScript (u32-limb port of the WGSL) and reports accuracy + JS throughput so the page is not dead. WebGPU needs a secure context: https:// or http://localhost. For a local server, run <code>python3 -m http.server</code> in the repository root and open <code>http://localhost:8000/demo/</code>.';
+  if (!('gpu' in navigator) || !navigator.gpu) {
+    presentEl.textContent = 'NO — navigator.gpu is missing in this browser (or this page is not in a secure context).';
+    presentEl.className = 'bad';
+    nameEl.textContent = 'No GPU adapter available (WebGPU not present).';
+    msgEl.textContent = 'Use the “Run pure-JS reference” button below. For real GPU numbers, open this file in Chrome/Edge 113+, or another browser with WebGPU enabled, over http://localhost or https://.';
+    setStatus('WebGPU not present; use the pure-JS reference button.');
+    return null;
+  }
+  presentEl.textContent = 'YES — navigator.gpu is present.';
+  presentEl.className = 'ok';
+  let adapter = null;
+  try {
+    adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  } catch (e) {
+    msgEl.textContent = 'requestAdapter failed: ' + e;
+  }
+  if (!adapter) {
+    presentEl.textContent = 'YES — navigator.gpu is present, but requestAdapter returned no adapter.';
+    presentEl.className = 'warn';
+    nameEl.textContent = 'No adapter returned.';
+    msgEl.textContent = 'Use the pure-JS reference button below, or check that the GPU is not blocklisted / disabled.';
+    setStatus('No WebGPU adapter; use the pure-JS reference button.');
+    return null;
+  }
+  let info = {};
+  try {
+    if (adapter.info) info = adapter.info;
+    else if (adapter.requestAdapterInfo) info = await adapter.requestAdapterInfo();
+  } catch (e) { info = {}; }
+  nameEl.textContent = adapterInfoText(info);
+  let device = null;
+  try {
+    device = await adapter.requestDevice();
+  } catch (e) {
+    msgEl.textContent = 'requestDevice failed: ' + e;
+    return null;
+  }
+  const limits = device.limits || adapter.limits;
+  msgEl.textContent = 'Device limits: ' + limitsHTML(limits);
+  // Check for shader compile errors.
+  device.pushErrorScope('validation');
+  const shader = device.createShaderModule({ code: WGSL, label: 'halo-packed-demo' });
+  const comp = (shader.getCompilationInfo ? await shader.getCompilationInfo() : { messages: [] });
+  const scoped = await device.popErrorScope();
+  const errs = (comp.messages || []).filter(m => m.type === 'error');
+  if (scoped || errs.length) {
+    msgEl.textContent += '\nSHADER ERROR: ' + (scoped ? scoped.message : '') + ' ' + errs.map(m => m.message).join('; ');
+    setStatus('Shader compilation failed.');
+    return null;
+  }
+  const bgl = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+      { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+      { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+      { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+      { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+    ],
+  });
+  const layout = device.createPipelineLayout({ bindGroupLayouts: [bgl] });
+  const pipelines = {};
+  try {
+    for (const op of OPS) {
+      pipelines['p_' + op] = device.createComputePipeline({ layout, compute: { module: shader, entryPoint: ENTRY_PACKED[op] } });
+      pipelines['f_' + op] = device.createComputePipeline({ layout, compute: { module: shader, entryPoint: ENTRY_F32[op] } });
+    }
+  } catch (e) {
+    msgEl.textContent += '\nPIPELINE ERROR: ' + (e && e.message ? e.message : e);
+    setStatus('Pipeline creation failed.');
+    return null;
+  }
+  G = { adapter, device, info, limits, bgl, layout, shader, pipelines, align: Math.max(1, Number(limits.minStorageBufferOffsetAlignment) || 256) };
+  setStatus('WebGPU ready. Running accuracy check and benchmark…');
+  return G;
+}
+
+function makeBuffers(lanes, inputFiller) {
+  const dev = G.device;
+  const ALIGN = G.align || 256;
+  const alignUp = (n) => Math.ceil(n / ALIGN) * ALIGN;
+  const packedBytes = lanes * 16;
+  const f32Bytes = lanes * 4;
+  const offPA = 0;
+  const offPB = alignUp(offPA + packedBytes);
+  const offFA = alignUp(offPB + packedBytes);
+  const offFB = alignUp(offFA + f32Bytes);
+  const inSize = alignUp(offFB + f32Bytes);
+
+  const offPO = 0;
+  const offFO = alignUp(offPO + packedBytes);
+  const outSize = alignUp(offFO + f32Bytes);
+
+  const inputBuf = dev.createBuffer({ size: inSize, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const outputBuf = dev.createBuffer({ size: outSize, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+
+  const inAB = new ArrayBuffer(inSize);
+  const u32 = new Uint32Array(inAB);
+  const f32 = new Float32Array(inAB);
+  inputFiller({ u32, f32, offPA: offPA / 4, offPB: offPB / 4, offFA: offFA / 4, offFB: offFB / 4, lanes });
+  dev.queue.writeBuffer(inputBuf, 0, inAB);
+
+  const bindGroup = dev.createBindGroup({
+    layout: G.bgl,
+    entries: [
+      { binding: 0, resource: { buffer: inputBuf, offset: offPA, size: packedBytes } },
+      { binding: 1, resource: { buffer: inputBuf, offset: offPB, size: packedBytes } },
+      { binding: 2, resource: { buffer: inputBuf, offset: offFA, size: f32Bytes } },
+      { binding: 3, resource: { buffer: inputBuf, offset: offFB, size: f32Bytes } },
+      { binding: 4, resource: { buffer: outputBuf, offset: offPO, size: packedBytes } },
+      { binding: 5, resource: { buffer: outputBuf, offset: offFO, size: f32Bytes } },
+    ],
+  });
+  return {
+    inputBuf, outputBuf, bindGroup, inSize, outSize,
+    offPA: offPA / 4, offPB: offPB / 4, offFA: offFA / 4, offFB: offFB / 4,
+    offPO: offPO / 4, offFO: offFO / 4,
+    packedBytes, f32Bytes,
+  };
+}
+
+async function readBack(outputBuf, byteOffset, byteSize) {
+  const dev = G.device;
+  const rb = dev.createBuffer({ size: byteSize, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const enc = dev.createCommandEncoder();
+  enc.copyBufferToBuffer(outputBuf, byteOffset, rb, 0, byteSize);
+  dev.queue.submit([enc.finish()]);
+  await rb.mapAsync(GPUMapMode.READ);
+  const copy = rb.getMappedRange().slice(0);
+  rb.unmap();
+  rb.destroy();
+  return copy;
+}
+
+async function dispatchOnce(pipeline, bindGroup, workgroups) {
+  const dev = G.device;
+  const enc = dev.createCommandEncoder();
+  const pass = enc.beginComputePass();
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, bindGroup);
+  pass.dispatchWorkgroups(workgroups);
+  pass.end();
+  dev.queue.submit([enc.finish()]);
+  await dev.queue.onSubmittedWorkDone();
+}
+
+async function timePipeline(pipeline, bindGroup, lanes, warmups, runs) {
+  const workgroups = Math.ceil(lanes / 64);
+  for (let i = 0; i < warmups; i++) await dispatchOnce(pipeline, bindGroup, workgroups);
+  const times = [];
+  for (let r = 0; r < runs; r++) {
+    const t0 = performance.now();
+    await dispatchOnce(pipeline, bindGroup, workgroups);
+    const t1 = performance.now();
+    times.push((t1 - t0) / 1000);
+  }
+  const sorted = times.slice().sort((a, b) => a - b);
+  const min = sorted[0];
+  const median = sorted[Math.floor(sorted.length / 2)];
+  return { min, median, times };
+}
+
+function getClockMHz() {
+  const v = parseFloat(document.getElementById('clock').value);
+  return (isFinite(v) && v > 0) ? v : 1000;
+}
+
+function perfTableHTML(results, lanes) {
+  const clock = getClockMHz();
+  let h = '<table><thead><tr>' +
+    '<th>Op</th>' +
+    '<th>Packed min ms</th><th>Packed median ms</th><th>Packed lanes/s</th><th>Packed cycles/lane</th>' +
+    '<th>f32 min ms</th><th>f32 median ms</th><th>f32 lanes/s</th><th>f32 cycles/lane</th>' +
+    '<th>Ratio packed ÷ f32 (cycles)</th></tr></thead><tbody>';
+  for (const op of OPS) {
+    const r = results[op];
+    const pCpl = r.p.min * clock * 1000 / lanes;
+    const fCpl = r.f.min * clock * 1000 / lanes;
+    const ratio = fCpl > 0 ? pCpl / fCpl : NaN;
+    h += `<tr><td>${op}</td>` +
+      `<td>${fmt(r.p.min * 1000, 4)}</td><td>${fmt(r.p.median * 1000, 4)}</td>` +
+      `<td>${fmt(lanes / r.p.min, 4)}</td><td>${fmt(pCpl, 4)}</td>` +
+      `<td>${fmt(r.f.min * 1000, 4)}</td><td>${fmt(r.f.median * 1000, 4)}</td>` +
+      `<td>${fmt(lanes / r.f.min, 4)}</td><td>${fmt(fCpl, 4)}</td>` +
+      `<td>${fmt(ratio, 3)}</td></tr>`;
+  }
+  h += '</tbody></table>';
+  h += `<div class="sub" style="margin-top:6px">Lanes: ${lanes.toLocaleString()}. Runs: 7 timed after 2 warmups; min and median shown. Cycles/lane uses the entered clock (${clock} MHz). Ratio packed ÷ f32 &gt; 1 means the packed path costs more than f32.</div>`;
+  return h;
+}
+
+function perfInputFiller({ u32, f32, offPA, offPB, offFA, offFB, lanes }) {
+  // Deterministic moderate f32 inputs (no zero divisor, no overflow).
+  for (let i = 0; i < lanes; i++) {
+    let h = (i * 2654435761 + 0x9E3779B9) >>> 0;
+    h ^= h >>> 15; h = Math.imul(h, 0x85EBCA6B) >>> 0; h ^= h >>> 13;
+    const a = Math.fround((1.0 + (h & 0xffff) / 65536) * (1 << ((h >>> 16) & 3)) * (((h >>> 20) & 1) ? -1 : 1));
+    const b = Math.fround((0.5 + ((h >>> 8) & 0xffff) / 65536) * (((h >>> 21) & 1) ? -1 : 1));
+    f32[offFA + i] = a;
+    f32[offFB + i] = b;
+    const pa = packFromFloat32Bits(u32[offFA + i]);
+    const pb = packFromFloat32Bits(u32[offFB + i]);
+    u32[offPA + 4 * i] = pa[0]; u32[offPA + 4 * i + 1] = pa[1];
+    u32[offPA + 4 * i + 2] = pa[2]; u32[offPA + 4 * i + 3] = pa[3];
+    u32[offPB + 4 * i] = pb[0]; u32[offPB + 4 * i + 1] = pb[1];
+    u32[offPB + 4 * i + 2] = pb[2]; u32[offPB + 4 * i + 3] = pb[3];
+  }
+}
+
+let lastPerf = null; // { results, lanes }
+
+async function runBenchmark() {
+  if (!G) { setStatus('WebGPU not ready.'); return; }
+  const lanes = parseInt(document.getElementById('lanes').value, 10);
+  const btn = document.getElementById('run-perf');
+  btn.disabled = true;
+  setStatus(`Building ${lanes.toLocaleString()} lanes of inputs (packed + f32)…`);
+  try {
+    const buf = makeBuffers(lanes, perfInputFiller);
+    const results = {};
+    for (const op of OPS) {
+      setStatus(`Timing ${op} at ${lanes.toLocaleString()} lanes (packed and f32)…`);
+      const p = await timePipeline(G.pipelines['p_' + op], buf.bindGroup, lanes, 2, 7);
+      const f = await timePipeline(G.pipelines['f_' + op], buf.bindGroup, lanes, 2, 7);
+      results[op] = { p, f };
+    }
+    // Sanity check a few outputs of the last op (div) on both paths.
+    setStatus('Reading back a sample of outputs for a finite check…');
+    await G.device.queue.onSubmittedWorkDone();
+    const nCheck = Math.min(64, lanes);
+    const pBytes = await readBack(buf.outputBuf, 0, nCheck * 16);
+    const fBytes = await readBack(buf.outputBuf, buf.offFO * 4, nCheck * 4);
+    const outU32 = new Uint32Array(pBytes);
+    const outF32 = new Float32Array(fBytes);
+    let finiteP = 0, finiteF = 0, checked = 0;
+    for (let i = 0; i < nCheck; i++) {
+      const base = 4 * i;
+      const v = toDouble([outU32[base], outU32[base + 1], outU32[base + 2], outU32[base + 3]]);
+      if (Number.isFinite(v)) finiteP++;
+      if (Number.isFinite(outF32[i])) finiteF++;
+      checked++;
+    }
+    lastPerf = { results, lanes, checked, finiteP, finiteF };
+    document.getElementById('perf-out').innerHTML =
+      perfTableHTML(results, lanes) +
+      `<div class="sub" style="margin-top:4px">Finite output sanity check on last op (div), first ${checked} lanes: packed ${finiteP}/${checked} finite, f32 ${finiteF}/${checked} finite.</div>`;
+    setStatus('Benchmark complete.');
+  } catch (e) {
+    setStatus('Benchmark error: ' + (e && e.message ? e.message : e));
+    document.getElementById('perf-out').textContent = 'Error: ' + e;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function runAccuracyGPU() {
+  if (!G) { setStatus('WebGPU not ready.'); return; }
+  const btn = document.getElementById('run-acc');
+  btn.disabled = true;
+  setStatus('Running accuracy sample (3,064 pairs; padded to 3,072 lanes)…');
+  try {
+    const pairs = makePairs();
+    const n = pairs.length;
+    const padded = Math.ceil(n / 64) * 64;
+    const buf = makeBuffers(padded, ({ u32, f32, offPA, offPB, offFA, offFB, lanes }) => {
+      for (let i = 0; i < lanes; i++) {
+        const a = i < n ? pairs[i][0] : 1.0;
+        const b = i < n ? pairs[i][1] : 1.0;
+        const pa = fromDouble(a);
+        const pb = fromDouble(b);
+        u32[offPA + 4 * i] = pa[0]; u32[offPA + 4 * i + 1] = pa[1];
+        u32[offPA + 4 * i + 2] = pa[2]; u32[offPA + 4 * i + 3] = pa[3];
+        u32[offPB + 4 * i] = pb[0]; u32[offPB + 4 * i + 1] = pb[1];
+        u32[offPB + 4 * i + 2] = pb[2]; u32[offPB + 4 * i + 3] = pb[3];
+        f32[offFA + i] = Math.fround(a);
+        f32[offFB + i] = Math.fround(b);
+      }
+    });
+    const workgroups = padded / 64;
+    const packedRes = {};
+    const f32Res = {};
+    for (const op of OPS) {
+      await dispatchOnce(G.pipelines['p_' + op], buf.bindGroup, workgroups);
+      await dispatchOnce(G.pipelines['f_' + op], buf.bindGroup, workgroups);
+      await G.device.queue.onSubmittedWorkDone();
+      const pBytes = await readBack(buf.outputBuf, 0, n * 16);
+      const fBytes = await readBack(buf.outputBuf, buf.offFO * 4, n * 4);
+      const outU32 = new Uint32Array(pBytes);
+      const outF32 = new Float32Array(fBytes);
+      const pr = new Array(n);
+      const fr = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const base = 4 * i;
+        pr[i] = [outU32[base], outU32[base + 1], outU32[base + 2], outU32[base + 3]];
+        fr[i] = outF32[i];
+      }
+      packedRes[op] = pr;
+      f32Res[op] = fr;
+    }
+    const stats = {};
+    for (const op of OPS) stats[op] = accuracyStats(op, pairs, packedRes[op], f32Res[op]);
+    document.getElementById('acc-out').innerHTML =
+      '<div class="sub" style="margin:0 0 4px">WebGPU results on ' + (G.info && (G.info.description || G.info.device) ? (G.info.description || G.info.device) : 'the adapter') + '.</div>' +
+      accuracyTableHTML(stats, n);
+    setStatus('Accuracy check complete.');
+  } catch (e) {
+    setStatus('Accuracy error: ' + (e && e.message ? e.message : e));
+    document.getElementById('acc-out').textContent = 'Error: ' + e;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// --------------------------- pure-JS fallback -------------------------------
+function runFallback() {
+  const btn = document.getElementById('run-fallback');
+  btn.disabled = true;
+  const out = document.getElementById('fallback-out');
+  try {
+    const pairs = makePairs();
+    const n = pairs.length;
+    const packedRes = {};
+    const f32Res = {};
+    for (const op of OPS) {
+      const fn = KERNEL_OP[op];
+      const pr = new Array(n);
+      const fr = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = pairs[i][0], b = pairs[i][1];
+        pr[i] = fn(fromDouble(a), fromDouble(b));
+        const xa = Math.fround(a), xb = Math.fround(b);
+        fr[i] = Math.fround(refF64(op, xa, xb));
+      }
+      packedRes[op] = pr;
+      f32Res[op] = fr;
+    }
+    const stats = {};
+    for (const op of OPS) stats[op] = accuracyStats(op, pairs, packedRes[op], f32Res[op]);
+    // Throughput: fixed JS loop over 20,000 lanes per op.
+    const N = 20000;
+    const ia = new Array(N), ib = new Array(N);
+    for (let i = 0; i < N; i++) {
+      ia[i] = fromDouble(0.75 + (i % 1024) * 1e-6);
+      ib[i] = fromDouble(0.5 + (i % 512) * 1e-6);
+    }
+    let tHtml = '<table><thead><tr><th>Op</th><th>JS packed lanes/s (single thread)</th><th>JS time for 20,000 lanes (ms)</th></tr></thead><tbody>';
+    for (const op of OPS) {
+      const fn = KERNEL_OP[op];
+      // warmup
+      let sink = 0;
+      for (let i = 0; i < 1000; i++) sink ^= fn(ia[i], ib[i])[0];
+      const t0 = performance.now();
+      for (let i = 0; i < N; i++) sink ^= fn(ia[i], ib[i])[0];
+      const t1 = performance.now();
+      const ms = Math.max(t1 - t0, 1e-6);
+      tHtml += `<tr><td>${op}</td><td>${fmt(N / (ms / 1000), 4)}</td><td>${fmt(ms, 4)}</td></tr>`;
+      out.dataset.sink = String(sink);
+    }
+    tHtml += '</tbody></table>';
+    out.innerHTML =
+      '<div class="sub" style="margin-top:8px">Pure-JS packed kernel accuracy (same 3,064-pair sample, f64 references):</div>' +
+      accuracyTableHTML(stats, n) +
+      '<div class="sub" style="margin-top:8px">Pure-JS scalar throughput (no GPU; for liveness only):</div>' + tHtml;
+  } catch (e) {
+    out.textContent = 'Fallback error: ' + e;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// --------------------------- wiring -----------------------------------------
+document.getElementById('run-perf').addEventListener('click', runBenchmark);
+document.getElementById('run-acc').addEventListener('click', runAccuracyGPU);
+document.getElementById('run-fallback').addEventListener('click', runFallback);
+document.getElementById('lanes').addEventListener('change', () => {
+  if (lastPerf && G) {
+    document.getElementById('perf-out').innerHTML = perfTableHTML(lastPerf.results, lastPerf.lanes) +
+      (lastPerf.checked ? `<div class="sub" style="margin-top:4px">Last run used ${lastPerf.lanes.toLocaleString()} lanes; rerun the benchmark to change lane count.</div>` : '');
+  }
+});
+document.getElementById('clock').addEventListener('input', () => {
+  if (lastPerf) {
+    document.getElementById('perf-out').innerHTML = perfTableHTML(lastPerf.results, lastPerf.lanes) +
+      `<div class="sub" style="margin-top:4px">Finite output sanity check on last op (div), first ${lastPerf.checked} lanes: packed ${lastPerf.finiteP}/${lastPerf.checked} finite, f32 ${lastPerf.finiteF}/${lastPerf.checked} finite.</div>`;
+  }
+});
+
+window.addEventListener('load', async () => {
+  const g = await initGPU();
+  if (g) {
+    await runAccuracyGPU();
+    await runBenchmark();
+  } else {
+    // Enable/emphasize fallback and run it once so the page shows real numbers.
+    document.getElementById('run-fallback').focus();
+  }
+});
+</script>
+</body>
+</html>

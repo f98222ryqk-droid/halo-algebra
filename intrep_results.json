@@ -1,0 +1,313 @@
+{
+  "commands": [
+    "python3 tools/intrep_bench.py"
+  ],
+  "compile_flags": "gcc -O2/-O3 -mfma -ffp-contract=off -frandom-seed=halo -fno-tree-vectorize (probe has no_stack_protector)",
+  "representation": "I = {uint64 hi, lo}; packed 16 bytes: tag bit63, sign bit62, 20-bit biased exponent bits61..42, 42-bit mantissa top bits41..0 plus lo; value=(-1)^sign*(M/2^106)*2^e, M top bit 105",
+  "target": {
+    "instructions": 296,
+    "branches": 0,
+    "source": "branchy h_norm 112 + h_add 184"
+  },
+  "counts": {
+    "add": {
+      "instructions": 238,
+      "branches": 0,
+      "stack_memory_ops": 3
+    },
+    "sub": {
+      "instructions": 244,
+      "branches": 0,
+      "stack_memory_ops": 3
+    },
+    "mul": {
+      "instructions": 147,
+      "branches": 0,
+      "stack_memory_ops": 5
+    },
+    "div": {
+      "instructions": 242,
+      "branches": 0,
+      "stack_memory_ops": 4
+    }
+  },
+  "counts_O3": {
+    "add": {
+      "instructions": 238,
+      "branches": 0,
+      "stack_memory_ops": 3
+    },
+    "sub": {
+      "instructions": 244,
+      "branches": 0,
+      "stack_memory_ops": 3
+    },
+    "mul": {
+      "instructions": 147,
+      "branches": 0,
+      "stack_memory_ops": 5
+    },
+    "div": {
+      "instructions": 242,
+      "branches": 0,
+      "stack_memory_ops": 4
+    }
+  },
+  "accuracy": {
+    "add": {
+      "pairs": 3064,
+      "max_rel_err": 1.232595164407831e-32,
+      "bad_over_1e30": 0
+    },
+    "sub": {
+      "pairs": 3064,
+      "max_rel_err": 1.232595164407831e-32,
+      "bad_over_1e30": 0
+    },
+    "mul": {
+      "pairs": 3064,
+      "max_rel_err": 0.0,
+      "bad_over_1e30": 0
+    },
+    "div": {
+      "pairs": 3064,
+      "max_rel_err": 2.2291404304764208e-32,
+      "bad_over_1e30": 0
+    }
+  },
+  "cycles_note": "dep = dependent single chain (requested 0.5-lane case, cycles/op latency); w8/w64 = 8/64 independent lanes; minimum of 16 timed trials (2 runs x 8); native = -O3 -march=native.",
+  "cycles_O2": {
+    "dep": {
+      "I_add": 56.214844,
+      "I_sub": 56.138672,
+      "I_mul": 33.896484,
+      "I_div": 103.365234,
+      "H_add_branchy": 92.244141,
+      "H_add_bl": 203.683594,
+      "H_mul": 69.849609,
+      "H_div": 192.029297
+    },
+    "w8": {
+      "I_add": 54.8275,
+      "I_sub": 56.095,
+      "I_mul": 33.13375,
+      "I_div": 99.36875,
+      "H_add_branchy": 63.4075,
+      "H_add_bl": 150.03625,
+      "H_mul": 43.0625,
+      "H_div": 383.02875
+    },
+    "w64": {
+      "I_add": 55.247969,
+      "I_sub": 56.233125,
+      "I_mul": 33.19875,
+      "I_div": 99.59625,
+      "H_add_branchy": 61.461562,
+      "H_add_bl": 152.5225,
+      "H_mul": 41.293281,
+      "H_div": 410.158125
+    }
+  },
+  "cycles_O3": {
+    "dep": {
+      "I_add": 56.671875,
+      "I_sub": 56.671875,
+      "I_mul": 33.896484,
+      "I_div": 103.365234,
+      "H_add_branchy": 93.386719,
+      "H_add_bl": 161.179688,
+      "H_mul": 69.925781,
+      "H_div": 184.945312
+    },
+    "w8": {
+      "I_add": 53.83625,
+      "I_sub": 53.93375,
+      "I_mul": 31.135,
+      "I_div": 99.255,
+      "H_add_branchy": 62.35125,
+      "H_add_bl": 140.855,
+      "H_mul": 42.9,
+      "H_div": 383.41875
+    },
+    "w64": {
+      "I_add": 55.837031,
+      "I_sub": 56.005625,
+      "I_mul": 33.600938,
+      "I_div": 99.565781,
+      "H_add_branchy": 61.412813,
+      "H_add_bl": 140.373594,
+      "H_mul": 41.6,
+      "H_div": 419.089531
+    }
+  },
+  "cycles_native": {
+    "dep": {
+      "I_add": 56.291016,
+      "I_sub": 56.291016,
+      "I_mul": 33.210938,
+      "I_div": 100.242188,
+      "H_add_branchy": 93.234375,
+      "H_add_bl": 157.751953,
+      "H_mul": 70.611328,
+      "H_div": 186.087891
+    },
+    "w8": {
+      "I_add": 54.8275,
+      "I_sub": 54.8275,
+      "I_mul": 30.43625,
+      "I_div": 98.865,
+      "H_add_branchy": 63.19625,
+      "H_add_bl": 152.7175,
+      "H_mul": 43.43625,
+      "H_div": 384.28
+    },
+    "w64": {
+      "I_add": 55.438906,
+      "I_sub": 57.287344,
+      "I_mul": 32.305,
+      "I_div": 99.638906,
+      "H_add_branchy": 62.462969,
+      "H_add_bl": 154.011406,
+      "H_mul": 41.490313,
+      "H_div": 416.225469
+    }
+  },
+  "cycles_O2_median": {
+    "dep": {
+      "I_add": 56.671875,
+      "I_sub": 56.671875,
+      "I_mul": 34.201172,
+      "I_div": 104.050781,
+      "H_add_branchy": 94.148438,
+      "H_add_bl": 203.912109,
+      "H_mul": 69.925781,
+      "H_div": 193.248047
+    },
+    "w8": {
+      "I_add": 55.16875,
+      "I_sub": 56.42,
+      "I_mul": 33.345,
+      "I_div": 100.295,
+      "H_add_branchy": 63.48875,
+      "H_add_bl": 150.15,
+      "H_mul": 43.5175,
+      "H_div": 398.06
+    },
+    "w64": {
+      "I_add": 56.186406,
+      "I_sub": 60.821719,
+      "I_mul": 33.26375,
+      "I_div": 104.176719,
+      "H_add_branchy": 71.585313,
+      "H_add_bl": 156.593125,
+      "H_mul": 41.880313,
+      "H_div": 621.075
+    }
+  },
+  "cycles_O3_median": {
+    "dep": {
+      "I_add": 57.890625,
+      "I_sub": 60.480469,
+      "I_mul": 36.105469,
+      "I_div": 104.050781,
+      "H_add_branchy": 93.996094,
+      "H_add_bl": 162.09375,
+      "H_mul": 70.458984,
+      "H_div": 185.554688
+    },
+    "w8": {
+      "I_add": 54.19375,
+      "I_sub": 54.25875,
+      "I_mul": 31.34625,
+      "I_div": 99.82375,
+      "H_add_branchy": 62.7575,
+      "H_add_bl": 141.61875,
+      "H_mul": 43.55,
+      "H_div": 389.3825
+    },
+    "w64": {
+      "I_add": 58.636094,
+      "I_sub": 59.901562,
+      "I_mul": 33.647656,
+      "I_div": 103.459688,
+      "H_add_branchy": 65.897813,
+      "H_add_bl": 148.699688,
+      "H_mul": 41.699531,
+      "H_div": 746.423437
+    }
+  },
+  "cycles_native_median": {
+    "dep": {
+      "I_add": 63.298828,
+      "I_sub": 56.595703,
+      "I_mul": 33.287109,
+      "I_div": 100.318359,
+      "H_add_branchy": 93.310547,
+      "H_add_bl": 157.980469,
+      "H_mul": 70.6875,
+      "H_div": 187.230469
+    },
+    "w8": {
+      "I_add": 54.925,
+      "I_sub": 55.2175,
+      "I_mul": 30.68,
+      "I_div": 99.27125,
+      "H_add_branchy": 63.635,
+      "H_add_bl": 154.05,
+      "H_mul": 44.1675,
+      "H_div": 387.855
+    },
+    "w64": {
+      "I_add": 56.225,
+      "I_sub": 58.707188,
+      "I_mul": 33.381563,
+      "I_div": 111.586719,
+      "H_add_branchy": 63.691875,
+      "H_add_bl": 164.640938,
+      "H_mul": 41.947344,
+      "H_div": 427.659375
+    }
+  },
+  "gpu": {
+    "backend": "software Vulkan (lavapipe), not hardware GPU",
+    "device": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "lanes": 1000000,
+    "reps": 3,
+    "ops": {
+      "add": {
+        "lanes_per_s": 117370933.0,
+        "median_s": 0.008519997,
+        "status": "OK",
+        "sample": "a000068000000000 0000000000000000",
+        "finite": "1000000",
+        "pair_dd_lanes_per_s": 69990000.0,
+        "ratio_int_over_pair": 1.6769671810258608
+      },
+      "sub": {
+        "lanes_per_s": 94505899.5,
+        "median_s": 0.01058135,
+        "status": "OK",
+        "sample": "9ffffe0000000000 0000000000000000",
+        "finite": "1000000"
+      },
+      "mul": {
+        "lanes_per_s": 107465314.0,
+        "median_s": 0.009305328,
+        "status": "OK",
+        "sample": "9fffff0000000000 0000000000000000",
+        "finite": "1000000",
+        "pair_dd_lanes_per_s": 96060000.0,
+        "ratio_int_over_pair": 1.1187311471996668
+      },
+      "div": {
+        "lanes_per_s": 54288003.1,
+        "median_s": 0.018420276,
+        "status": "OK",
+        "sample": "a000070000000000 0000000000000000",
+        "finite": "1000000",
+        "pair_dd_lanes_per_s": 27410000.0,
+        "ratio_int_over_pair": 1.9805911382707042
+      }
+    }
+  }
+}

@@ -1,0 +1,233 @@
+#version 450
+#extension GL_ARB_gpu_shader_int64 : require
+layout(local_size_x = 64) in;
+struct IR { uint64_t hi; uint64_t lo; int e; uint neg; };
+struct I { uint64_t hi; uint64_t lo; };
+layout(std430, binding=0) readonly buffer IA { I a[]; };
+layout(std430, binding=1) readonly buffer IB { I b[]; };
+layout(std430, binding=2) writeonly buffer OU { I o[]; };
+
+IR i_zero() { IR z; z.hi = uint64_t(0); z.lo = uint64_t(0); z.e = 0; z.neg = 0u; return z; }
+bool i_iszero(IR x) { return (x.hi | x.lo) == uint64_t(0); }
+IR i_neg(IR x) { x.neg ^= 1u; return x; }
+int clz128(uint64_t h, uint64_t l) {
+    if (h != uint64_t(0)) return 63 - int(findMSB(h));
+    int c = 64 + (63 - int(findMSB(l)));
+    return c > 127 ? 127 : c;
+}
+void shl_words(uint64_t h, uint64_t l, int c, out uint64_t oh, out uint64_t ol) {
+    uint b = uint(c & 63);
+    uint64_t bm = (b != 0u) ? ~uint64_t(0) : uint64_t(0);
+    bool ge = (c >= 64);
+    uint64_t lp = l << b;
+    uint64_t hp = (h << b) | ((l >> ((64u - b) & 63u)) & bm);
+    uint64_t hge = l << b;
+    oh = ge ? hge : hp;
+    ol = ge ? uint64_t(0) : lp;
+}
+void shr_words(uint64_t h, uint64_t l, int c, out uint64_t oh, out uint64_t ol) {
+    uint b = uint(c & 63);
+    uint64_t bm = (b != 0u) ? ~uint64_t(0) : uint64_t(0);
+    bool ge = (c >= 64);
+    uint64_t lp = (l >> b) | ((h << ((64u - b) & 63u)) & bm);
+    uint64_t hp = h >> b;
+    uint64_t lge = h >> b;
+    oh = ge ? uint64_t(0) : hp;
+    ol = ge ? lge : lp;
+}
+IR i_add(IR a, IR b) {
+    bool az = i_iszero(a), bz = i_iszero(b);
+    int amin = -2147483647 - 1;
+    int ae = az ? amin : a.e;
+    int be0 = bz ? amin : b.e;
+    bool swap = (be0 > ae) ||
+        ((be0 == ae) && ((b.hi > a.hi) || ((b.hi == a.hi) && (b.lo > a.lo))));
+    uint64_t bh = swap ? b.hi : a.hi;
+    uint64_t bl = swap ? b.lo : a.lo;
+    int be = swap ? be0 : ae;
+    uint bn = swap ? b.neg : a.neg;
+    uint64_t sh = swap ? a.hi : b.hi;
+    uint64_t sl = swap ? a.lo : b.lo;
+    int se = swap ? ae : be0;
+    int d = be - se;
+    if (d > 200) d = 200;
+    uint64_t shh, shl;
+    if (d >= 128) { shh = uint64_t(0); shl = uint64_t(0); }
+    else shr_words(sh, sl, d, shh, shl);
+    uint64_t guard = uint64_t(0), sticky = uint64_t(0);
+    if (d >= 1) {
+        if (d <= 128) {
+            int k = d - 1;
+            if (k < 64) guard = (sl >> uint(k)) & uint64_t(1);
+            else guard = (sh >> uint(k - 64)) & uint64_t(1);
+            if (k == 0) sticky = uint64_t(0);
+            else if (k < 64) sticky = (sl & ((uint64_t(1) << uint(k)) - uint64_t(1))) != uint64_t(0) ? uint64_t(1) : uint64_t(0);
+            else if (k == 64) sticky = (sl != uint64_t(0)) ? uint64_t(1) : uint64_t(0);
+            else sticky = (((sh & ((uint64_t(1) << uint(k - 64)) - uint64_t(1))) | sl) != uint64_t(0)) ? uint64_t(1) : uint64_t(0);
+        } else {
+            guard = uint64_t(0); sticky = ((sh | sl) != uint64_t(0)) ? uint64_t(1) : uint64_t(0);
+        }
+    }
+    uint64_t slo = bl + shl;
+    uint64_t c1 = (slo < bl) ? uint64_t(1) : uint64_t(0);
+    uint64_t shi0 = bh + shh;
+    uint64_t c2 = (shi0 < bh) ? uint64_t(1) : uint64_t(0);
+    uint64_t shi = shi0 + c1;
+    if (shi < c1) c2 = uint64_t(1);
+    uint64_t dlo0 = bl - shl;
+    uint64_t b1 = (bl < shl) ? uint64_t(1) : uint64_t(0);
+    uint64_t dhi0 = bh - shh - b1;
+    uint64_t gb = ((guard | sticky) != uint64_t(0)) ? uint64_t(1) : uint64_t(0);
+    uint64_t dlo = dlo0 - gb;
+    uint64_t b2 = (dlo0 < gb) ? uint64_t(1) : uint64_t(0);
+    uint64_t dhi = dhi0 - b2;
+    uint64_t subg = guard ^ sticky;
+    bool same = ((a.neg ^ b.neg) == 0u);
+    uint64_t mh = same ? shi : dhi;
+    uint64_t ml = same ? slo : dlo;
+    uint64_t g = same ? guard : subg;
+    uint64_t st = sticky;
+    uint64_t carry = same ? c2 : uint64_t(0);
+    if (carry != uint64_t(0)) {
+        uint64_t nh = (mh >> 1) | (carry << 63);
+        uint64_t nl = (ml >> 1) | (mh << 63);
+        g = ml & uint64_t(1);
+        st = g | st;
+        mh = nh; ml = nl;
+    }
+    int e = be + int(carry);
+    bool zero = (mh == uint64_t(0) && ml == uint64_t(0) && g == uint64_t(0));
+    int c = clz128(mh, ml);
+    uint64_t mshh, mshl;
+    shl_words(mh, ml, c & 127, mshh, mshl);
+    uint64_t gbit = (g & uint64_t(1)) << uint((c - 1) & 63);
+    if (c >= 1) {
+        if (c > 64) mshh |= gbit; else mshl |= gbit;
+    }
+    uint64_t gnew = (c == 0) ? (g & uint64_t(1)) : uint64_t(0);
+    e -= c;
+    uint64_t inc = gnew & (st | (mshl & uint64_t(1)));
+    uint64_t nlo = mshl + inc;
+    uint64_t cy = (nlo < mshl) ? uint64_t(1) : uint64_t(0);
+    uint64_t nhi = mshh + cy;
+    bool ovf = (nhi == uint64_t(0) && nlo == uint64_t(0));
+    if (ovf) { nhi = uint64_t(1) << 63; nlo = uint64_t(0); e += 1; }
+    IR r;
+    if (zero) return i_zero();
+    r.hi = nhi; r.lo = nlo; r.e = e; r.neg = bn;
+    return r;
+}
+IR i_sub(IR a, IR b) { return i_add(a, i_neg(b)); }
+void mul64(uint64_t a, uint64_t b, out uint64_t lo, out uint64_t hi) {
+    uint a0 = uint(a), a1 = uint(a >> 32);
+    uint b0 = uint(b), b1 = uint(b >> 32);
+    uint64_t p00 = uint64_t(a0) * uint64_t(b0);
+    uint64_t p01 = uint64_t(a0) * uint64_t(b1);
+    uint64_t p10 = uint64_t(a1) * uint64_t(b0);
+    uint64_t p11 = uint64_t(a1) * uint64_t(b1);
+    uint64_t mid = (p00 >> 32) + (p01 & uint64_t(0xffffffffu)) + (p10 & uint64_t(0xffffffffu));
+    lo = (p00 & uint64_t(0xffffffffu)) | (mid << 32);
+    hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+}
+IR i_mul(IR a, IR b) {
+    bool z = i_iszero(a) || i_iszero(b);
+    uint64_t p00l, p00h, p01l, p01h, p10l, p10h, p11l, p11h;
+    mul64(a.lo, b.lo, p00l, p00h);
+    mul64(a.lo, b.hi, p01l, p01h);
+    mul64(a.hi, b.lo, p10l, p10h);
+    mul64(a.hi, b.hi, p11l, p11h);
+    uint64_t w0 = p00l;
+    uint64_t t1 = p00h + p01l;
+    uint64_t tc1 = (t1 < p00h) ? uint64_t(1) : uint64_t(0);
+    uint64_t w1 = t1 + p10l;
+    uint64_t tc2 = (w1 < t1) ? uint64_t(1) : uint64_t(0);
+    uint64_t thi = tc1 + tc2;
+    uint64_t u1 = p01h + p10h;
+    uint64_t uc1 = (u1 < p01h) ? uint64_t(1) : uint64_t(0);
+    uint64_t u2 = u1 + p11l;
+    uint64_t uc2 = (u2 < u1) ? uint64_t(1) : uint64_t(0);
+    uint64_t w2 = u2 + thi;
+    uint64_t uc3 = (w2 < u2) ? uint64_t(1) : uint64_t(0);
+    uint64_t w3 = p11h + uc1 + uc2 + uc3;
+    bool top = ((w3 >> 63) & uint64_t(1)) != uint64_t(0);
+    uint64_t h3 = (w3 << 1) | (w2 >> 63);
+    uint64_t h2 = (w2 << 1) | (w1 >> 63);
+    uint64_t h1 = (w1 << 1) | (w0 >> 63);
+    uint64_t h0 = w0 << 1;
+    if (!top) { w3 = h3; w2 = h2; w1 = h1; w0 = h0; }
+    uint64_t rb = (w1 >> 63) & uint64_t(1);
+    uint64_t stb = (((w1 & ((uint64_t(0x7fffffffu) << 32) | uint64_t(0xffffffffu))) | w0) != uint64_t(0)) ? uint64_t(1) : uint64_t(0);
+    uint64_t inc = rb & (stb | (w2 & uint64_t(1)));
+    uint64_t nlo = w2 + inc;
+    uint64_t cy = (nlo < w2) ? uint64_t(1) : uint64_t(0);
+    uint64_t nhi = w3 + cy;
+    bool ovf = ((nhi | nlo) == uint64_t(0));
+    if (ovf) { nhi = uint64_t(1) << 63; nlo = uint64_t(0); }
+    IR r;
+    if (z) return i_zero();
+    r.hi = nhi; r.lo = nlo;
+    r.e = a.e + b.e - (top ? 0 : 1) + (ovf ? 1 : 0);
+    r.neg = a.neg ^ b.neg;
+    return r;
+}
+IR i_from_double_glsl(double x) {
+    if (x == 0.0) return i_zero();
+    IR r; r.neg = (x < 0.0) ? 1u : 0u;
+    double ax = abs(x);
+    int ex; double m = frexp(ax, ex);
+    uint64_t top = uint64_t(m * 9007199254740992.0);
+    r.hi = top << 11; r.lo = uint64_t(0); r.e = ex;
+    return r;
+}
+IR i_div(IR a, IR b) {
+    bool z = i_iszero(a) || i_iszero(b);
+    IR am = a; am.neg = 0u; IR bm = b; bm.neg = 0u;
+    double na = double(am.hi >> 11);
+    double nb = double(bm.hi >> 11);
+    double q0 = na / nb;
+    IR qi = i_from_double_glsl(q0);
+    qi.e += am.e - bm.e;
+    IR prod = i_mul(bm, qi);
+    IR rem = i_sub(am, prod);
+    double nr = double(rem.hi >> 11);
+    double c0 = nr / nb;
+    IR ci = i_from_double_glsl(c0);
+    ci.e += rem.e - bm.e;
+    ci.neg = rem.neg;
+    IR r = i_add(qi, ci);
+    r.neg = a.neg ^ b.neg;
+    if (z) return i_zero();
+    return r;
+}
+IR unpack_i(I x) {
+    if ((x.hi | x.lo) == uint64_t(0)) return i_zero();
+    IR r;
+    uint64_t mh = x.hi & ((uint64_t(1) << 42) - uint64_t(1));
+    r.hi = (mh << 22) | (x.lo >> 42);
+    r.lo = x.lo << 22;
+    r.e = int((x.hi >> 42) & uint64_t(0xfffff)) - 524288;
+    r.neg = uint((x.hi >> 62) & uint64_t(1));
+    return r;
+}
+I pack_i(IR x) {
+    I r;
+    if ((x.hi | x.lo) == uint64_t(0)) { r.hi = uint64_t(0); r.lo = uint64_t(0); return r; }
+    uint64_t ef = (uint64_t(x.e + 524288) & uint64_t(0xfffff)) << 42;
+    r.hi = (uint64_t(1) << 63) | (uint64_t(x.neg & 1u) << 62) | ef | (x.hi >> 22);
+    r.lo = (x.hi << 42) | (x.lo >> 22);
+    return r;
+}
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    IR x = unpack_i(a[i]), y = unpack_i(b[i]), r;
+#if HALO_OP == 0
+    r = i_add(x, y);
+#elif HALO_OP == 1
+    r = i_sub(x, y);
+#elif HALO_OP == 2
+    r = i_mul(x, y);
+#else
+    r = i_div(x, y);
+#endif
+    o[i] = pack_i(r);
+}

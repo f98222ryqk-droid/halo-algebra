@@ -1,0 +1,90 @@
+[
+  {
+    "name": "two_sum_full",
+    "description": "TwoSum exactness; binary64 finite normal a,b; exponent field [1022,1026] (|a|,|b| in [0.5,32)); all signs and gaps",
+    "status": "unknown",
+    "seconds": 600.5963249249999,
+    "timeout_ms": 600000,
+    "timeout_s": 600.0,
+    "reason_unknown": "timeout",
+    "engine": "Z3 QF_FPBV solver (fpa2bv + bit-blast)",
+    "model": "binary64 IEEE, RNE, normal inputs, bounded exponents"
+  },
+  {
+    "name": "norm_bound_full",
+    "description": "TwoSum exactness AND |e| <= 0.5 ulp(s); exponents a,b in [1022,1026], s in [1022,1027]; all signs and gaps",
+    "status": "unknown",
+    "seconds": 600.5571664010004,
+    "timeout_ms": 600000,
+    "timeout_s": 600.0,
+    "reason_unknown": "timeout",
+    "engine": "Z3 QF_FPBV solver (fpa2bv + bit-blast)",
+    "model": "binary64 IEEE, RNE, normal inputs, bounded exponents"
+  },
+  {
+    "name": "two_sum_case_same_pos_gap_le5",
+    "description": "Case split both positive, exponent-field gap 0..5: TwoSum exactness AND |e| <= 0.5 ulp(s); a,b exponent field [1022,1032] (|a|,|b| in [0.5,1024)), s field [1022,1033]",
+    "status": "unknown",
+    "seconds": 600.3810425579995,
+    "timeout_ms": 600000,
+    "timeout_s": 600.0,
+    "reason_unknown": "timeout",
+    "engine": "Z3 QF_FPBV solver (fpa2bv + bit-blast)",
+    "model": "binary64 IEEE, RNE, normal inputs, bounded exponents"
+  },
+  {
+    "name": "two_sum_case_same_pos_gap_ge6",
+    "description": "Case split both positive, exponent-field gap 6..10: TwoSum exactness AND |e| <= 0.5 ulp(s); a,b exponent field [1022,1032] (|a|,|b| in [0.5,1024)), s field [1022,1033]",
+    "status": "unknown",
+    "seconds": 600.488491320999,
+    "timeout_ms": 600000,
+    "timeout_s": 600.0,
+    "reason_unknown": "timeout",
+    "engine": "Z3 QF_FPBV solver (fpa2bv + bit-blast)",
+    "model": "binary64 IEEE, RNE, normal inputs, bounded exponents"
+  },
+  {
+    "name": "two_sum_case_same_neg_gap_le5",
+    "description": "Case split both negative, exponent-field gap 0..5: TwoSum exactness AND |e| <= 0.5 ulp(s); a,b exponent field [1022,1032] (|a|,|b| in [0.5,1024)), s field [1022,1033]",
+    "status": "unknown",
+    "seconds": 600.2075804970009,
+    "timeout_ms": 600000,
+    "timeout_s": 600.0,
+    "reason_unknown": "timeout",
+    "engine": "Z3 QF_FPBV solver (fpa2bv + bit-blast)",
+    "model": "binary64 IEEE, RNE, normal inputs, bounded exponents"
+  },
+  {
+    "name": "two_sum_case_same_neg_gap_ge6",
+    "description": "Case split both negative, exponent-field gap 6..10: TwoSum exactness AND |e| <= 0.5 ulp(s); a,b exponent field [1022,1032] (|a|,|b| in [0.5,1024)), s field [1022,1033]",
+    "status": "unknown",
+    "seconds": 600.4273589479999,
+    "timeout_ms": 600000,
+    "timeout_s": 600.0,
+    "reason_unknown": "timeout",
+    "engine": "Z3 QF_FPBV solver (fpa2bv + bit-blast)",
+    "model": "binary64 IEEE, RNE, normal inputs, bounded exponents"
+  },
+  {
+    "name": "two_sum_case_opp_gap_le5",
+    "description": "Case split opposite signs, exponent-field gap 0..5: TwoSum exactness AND |e| <= 0.5 ulp(s); a,b exponent field [1022,1032] (|a|,|b| in [0.5,1024)), s field [1022,1033]",
+    "status": "unknown",
+    "seconds": 600.5156749550006,
+    "timeout_ms": 600000,
+    "timeout_s": 600.0,
+    "reason_unknown": "timeout",
+    "engine": "Z3 QF_FPBV solver (fpa2bv + bit-blast)",
+    "model": "binary64 IEEE, RNE, normal inputs, bounded exponents"
+  },
+  {
+    "name": "two_sum_case_opp_gap_ge6",
+    "description": "Case split opposite signs, exponent-field gap 6..10: TwoSum exactness AND |e| <= 0.5 ulp(s); a,b exponent field [1022,1032] (|a|,|b| in [0.5,1024)), s field [1022,1033]",
+    "status": "unknown",
+    "seconds": 600.5220119599999,
+    "timeout_ms": 600000,
+    "timeout_s": 600.0,
+    "reason_unknown": "timeout",
+    "engine": "Z3 QF_FPBV solver (fpa2bv + bit-blast)",
+    "model": "binary64 IEEE, RNE, normal inputs, bounded exponents"
+  }
+]

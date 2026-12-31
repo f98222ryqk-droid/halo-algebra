@@ -1,0 +1,880 @@
+{
+  "method": "gcc disassembly + -fstack-usage; GP liveness excludes rsp/rip",
+  "bounds": {
+    "max_stack_bytes": 144,
+    "max_live_regs": 15,
+    "max_spill_ops": 52,
+    "max_store_forward_pairs": 17
+  },
+  "probes": {
+    "i_add": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_add": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 3,
+            "spill_stores": 1,
+            "spill_loads": 2,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 56,
+        "total_spill_stores": 1,
+        "total_spill_loads": 2,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_add": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 3,
+            "spill_stores": 1,
+            "spill_loads": 2,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 56,
+        "total_spill_stores": 1,
+        "total_spill_loads": 2,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      }
+    },
+    "i_sub": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_add": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 3,
+            "spill_stores": 1,
+            "spill_loads": 2,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 56,
+        "total_spill_stores": 1,
+        "total_spill_loads": 2,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_add": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 3,
+            "spill_stores": 1,
+            "spill_loads": 2,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 56,
+        "total_spill_stores": 1,
+        "total_spill_loads": 2,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      }
+    },
+    "i_mul": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_mul": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 6,
+            "spill_stores": 3,
+            "spill_loads": 3,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 56,
+        "total_spill_stores": 3,
+        "total_spill_loads": 3,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_mul": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 6,
+            "spill_stores": 3,
+            "spill_loads": 3,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 56,
+        "total_spill_stores": 3,
+        "total_spill_loads": 3,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      }
+    },
+    "i_div": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_div": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 5,
+            "spill_stores": 2,
+            "spill_loads": 3,
+            "store_forward_pairs": 1,
+            "max_live_regs": 14,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 56,
+        "total_spill_stores": 2,
+        "total_spill_loads": 3,
+        "total_store_forward_pairs": 1,
+        "max_live_regs": 14,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_div": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 5,
+            "spill_stores": 2,
+            "spill_loads": 3,
+            "store_forward_pairs": 1,
+            "max_live_regs": 14,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 56,
+        "total_spill_stores": 2,
+        "total_spill_loads": 3,
+        "total_store_forward_pairs": 1,
+        "max_live_regs": 14,
+        "regs_used": 16
+      }
+    },
+    "i_recip": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_div.constprop.0": {
+            "stack_bytes": 0,
+            "stack_mem_ops": 4,
+            "spill_stores": 2,
+            "spill_loads": 2,
+            "store_forward_pairs": 1,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 16,
+        "total_spill_stores": 2,
+        "total_spill_loads": 2,
+        "total_store_forward_pairs": 1,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_div.constprop.0": {
+            "stack_bytes": 0,
+            "stack_mem_ops": 4,
+            "spill_stores": 2,
+            "spill_loads": 2,
+            "store_forward_pairs": 1,
+            "max_live_regs": 14,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 16,
+        "total_spill_stores": 2,
+        "total_spill_loads": 2,
+        "total_store_forward_pairs": 1,
+        "max_live_regs": 14,
+        "regs_used": 16
+      }
+    },
+    "i_fma": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_fma.constprop.0": {
+            "stack_bytes": 0,
+            "stack_mem_ops": 10,
+            "spill_stores": 5,
+            "spill_loads": 5,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 16,
+        "total_spill_stores": 5,
+        "total_spill_loads": 5,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 16,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 9
+        },
+        "callees": {
+          "i_fma.constprop.0": {
+            "stack_bytes": 0,
+            "stack_mem_ops": 10,
+            "spill_stores": 5,
+            "spill_loads": 5,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 16,
+        "total_spill_stores": 5,
+        "total_spill_loads": 5,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      }
+    },
+    "i_abs": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 8,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 4,
+          "regs_used": 4
+        },
+        "callees": {},
+        "max_stack_bytes": 8,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 4,
+        "regs_used": 4
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 8,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 4,
+          "regs_used": 4
+        },
+        "callees": {},
+        "max_stack_bytes": 8,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 4,
+        "regs_used": 4
+      }
+    },
+    "i_sel": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 8,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 4,
+          "regs_used": 4
+        },
+        "callees": {},
+        "max_stack_bytes": 8,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 4,
+        "regs_used": 4
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 8,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 4,
+          "regs_used": 4
+        },
+        "callees": {},
+        "max_stack_bytes": 8,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 4,
+        "regs_used": 4
+      }
+    },
+    "i_cmp": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 8,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 7
+        },
+        "callees": {},
+        "max_stack_bytes": 8,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 7,
+        "regs_used": 7
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 8,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 7,
+          "regs_used": 7
+        },
+        "callees": {},
+        "max_stack_bytes": 8,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 7,
+        "regs_used": 7
+      }
+    },
+    "h_exp": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 48,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 14,
+          "regs_used": 15
+        },
+        "callees": {},
+        "max_stack_bytes": 48,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 14,
+        "regs_used": 15
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 48,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 14,
+          "regs_used": 15
+        },
+        "callees": {},
+        "max_stack_bytes": 48,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 14,
+        "regs_used": 15
+      }
+    },
+    "h_log": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 32,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 12,
+          "regs_used": 13
+        },
+        "callees": {},
+        "max_stack_bytes": 32,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 12,
+        "regs_used": 13
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 32,
+          "stack_mem_ops": 0,
+          "spill_stores": 0,
+          "spill_loads": 0,
+          "store_forward_pairs": 0,
+          "max_live_regs": 12,
+          "regs_used": 13
+        },
+        "callees": {},
+        "max_stack_bytes": 32,
+        "total_spill_stores": 0,
+        "total_spill_loads": 0,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 12,
+        "regs_used": 13
+      }
+    },
+    "h_sin": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 56,
+          "stack_mem_ops": 8,
+          "spill_stores": 4,
+          "spill_loads": 4,
+          "store_forward_pairs": 0,
+          "max_live_regs": 15,
+          "regs_used": 16
+        },
+        "callees": {},
+        "max_stack_bytes": 56,
+        "total_spill_stores": 4,
+        "total_spill_loads": 4,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 56,
+          "stack_mem_ops": 8,
+          "spill_stores": 4,
+          "spill_loads": 4,
+          "store_forward_pairs": 0,
+          "max_live_regs": 15,
+          "regs_used": 16
+        },
+        "callees": {},
+        "max_stack_bytes": 56,
+        "total_spill_stores": 4,
+        "total_spill_loads": 4,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      }
+    },
+    "h_cos": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 56,
+          "stack_mem_ops": 8,
+          "spill_stores": 4,
+          "spill_loads": 4,
+          "store_forward_pairs": 0,
+          "max_live_regs": 15,
+          "regs_used": 16
+        },
+        "callees": {},
+        "max_stack_bytes": 56,
+        "total_spill_stores": 4,
+        "total_spill_loads": 4,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 56,
+          "stack_mem_ops": 8,
+          "spill_stores": 4,
+          "spill_loads": 4,
+          "store_forward_pairs": 0,
+          "max_live_regs": 15,
+          "regs_used": 16
+        },
+        "callees": {},
+        "max_stack_bytes": 56,
+        "total_spill_stores": 4,
+        "total_spill_loads": 4,
+        "total_store_forward_pairs": 0,
+        "max_live_regs": 15,
+        "regs_used": 16
+      }
+    },
+    "h_sqrt": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 80,
+          "stack_mem_ops": 4,
+          "spill_stores": 2,
+          "spill_loads": 2,
+          "store_forward_pairs": 0,
+          "max_live_regs": 13,
+          "regs_used": 16
+        },
+        "callees": {
+          "i_add": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 3,
+            "spill_stores": 1,
+            "spill_loads": 2,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          },
+          "i_div": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 5,
+            "spill_stores": 2,
+            "spill_loads": 3,
+            "store_forward_pairs": 1,
+            "max_live_regs": 14,
+            "regs_used": 16
+          },
+          "i_mul.constprop.0": {
+            "stack_bytes": 0,
+            "stack_mem_ops": 0,
+            "spill_stores": 0,
+            "spill_loads": 0,
+            "store_forward_pairs": 0,
+            "max_live_regs": 8,
+            "regs_used": 10
+          }
+        },
+        "max_stack_bytes": 80,
+        "total_spill_stores": 5,
+        "total_spill_loads": 7,
+        "total_store_forward_pairs": 1,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 80,
+          "stack_mem_ops": 4,
+          "spill_stores": 2,
+          "spill_loads": 2,
+          "store_forward_pairs": 0,
+          "max_live_regs": 13,
+          "regs_used": 16
+        },
+        "callees": {
+          "i_add": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 3,
+            "spill_stores": 1,
+            "spill_loads": 2,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          },
+          "i_div": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 5,
+            "spill_stores": 2,
+            "spill_loads": 3,
+            "store_forward_pairs": 1,
+            "max_live_regs": 14,
+            "regs_used": 16
+          },
+          "i_mul.constprop.0": {
+            "stack_bytes": 0,
+            "stack_mem_ops": 0,
+            "spill_stores": 0,
+            "spill_loads": 0,
+            "store_forward_pairs": 0,
+            "max_live_regs": 8,
+            "regs_used": 10
+          }
+        },
+        "max_stack_bytes": 80,
+        "total_spill_stores": 5,
+        "total_spill_loads": 7,
+        "total_store_forward_pairs": 1,
+        "max_live_regs": 15,
+        "regs_used": 16
+      }
+    },
+    "h_root5": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 112,
+          "stack_mem_ops": 38,
+          "spill_stores": 19,
+          "spill_loads": 19,
+          "store_forward_pairs": 16,
+          "max_live_regs": 13,
+          "regs_used": 16
+        },
+        "callees": {
+          "i_add": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 3,
+            "spill_stores": 1,
+            "spill_loads": 2,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          },
+          "i_div": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 5,
+            "spill_stores": 2,
+            "spill_loads": 3,
+            "store_forward_pairs": 1,
+            "max_live_regs": 14,
+            "regs_used": 16
+          },
+          "i_mul": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 6,
+            "spill_stores": 3,
+            "spill_loads": 3,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 112,
+        "total_spill_stores": 25,
+        "total_spill_loads": 27,
+        "total_store_forward_pairs": 17,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 112,
+          "stack_mem_ops": 38,
+          "spill_stores": 19,
+          "spill_loads": 19,
+          "store_forward_pairs": 16,
+          "max_live_regs": 13,
+          "regs_used": 16
+        },
+        "callees": {
+          "i_add": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 3,
+            "spill_stores": 1,
+            "spill_loads": 2,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          },
+          "i_div": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 5,
+            "spill_stores": 2,
+            "spill_loads": 3,
+            "store_forward_pairs": 1,
+            "max_live_regs": 14,
+            "regs_used": 16
+          },
+          "i_mul": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 6,
+            "spill_stores": 3,
+            "spill_loads": 3,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          },
+          "i_mul.constprop.0": {
+            "stack_bytes": 0,
+            "stack_mem_ops": 0,
+            "spill_stores": 0,
+            "spill_loads": 0,
+            "store_forward_pairs": 0,
+            "max_live_regs": 10,
+            "regs_used": 12
+          }
+        },
+        "max_stack_bytes": 112,
+        "total_spill_stores": 25,
+        "total_spill_loads": 27,
+        "total_store_forward_pairs": 17,
+        "max_live_regs": 15,
+        "regs_used": 16
+      }
+    },
+    "h_falloff": {
+      "-O2": {
+        "probe": {
+          "stack_bytes": 144,
+          "stack_mem_ops": 26,
+          "spill_stores": 14,
+          "spill_loads": 12,
+          "store_forward_pairs": 1,
+          "max_live_regs": 15,
+          "regs_used": 16
+        },
+        "callees": {
+          "i_mul": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 6,
+            "spill_stores": 3,
+            "spill_loads": 3,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 144,
+        "total_spill_stores": 17,
+        "total_spill_loads": 15,
+        "total_store_forward_pairs": 1,
+        "max_live_regs": 15,
+        "regs_used": 16
+      },
+      "-O3": {
+        "probe": {
+          "stack_bytes": 144,
+          "stack_mem_ops": 26,
+          "spill_stores": 14,
+          "spill_loads": 12,
+          "store_forward_pairs": 1,
+          "max_live_regs": 15,
+          "regs_used": 16
+        },
+        "callees": {
+          "i_mul": {
+            "stack_bytes": 56,
+            "stack_mem_ops": 6,
+            "spill_stores": 3,
+            "spill_loads": 3,
+            "store_forward_pairs": 0,
+            "max_live_regs": 15,
+            "regs_used": 16
+          }
+        },
+        "max_stack_bytes": 144,
+        "total_spill_stores": 17,
+        "total_spill_loads": 15,
+        "total_store_forward_pairs": 1,
+        "max_live_regs": 15,
+        "regs_used": 16
+      }
+    }
+  }
+}

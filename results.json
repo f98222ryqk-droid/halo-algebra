@@ -1,0 +1,1100 @@
+{
+  "date": "2026-12-31",
+  "command": "python3 tools/run_all.py",
+  "runtime_seconds": 36.786,
+  "summary": {
+    "partial": 9,
+    "met": 25
+  },
+  "results": [
+    {
+      "id": "W01",
+      "kind": "weakness",
+      "title": "Non-existence in elementary functions",
+      "verdict": "partial",
+      "evidence": "root_5(x)^5 reduced to x; residual 1.636e-32. 7th root of 78125 error 0; principal branch root_2(x^2)->abs(x) at x=-3: True. integral(exp(-x^2),0,1) is an explicit primitive; quadrature error L1=3.337e-07, L2=1.110e-14, L3=0. No elementary antiderivative exists (Liouville), so the rule is a named primitive, not an elementary formula.",
+      "metrics": {
+        "root5_residual": 1.635782107200423e-32,
+        "root7_error": 0.0,
+        "integral_err_L1": 3.336771285944451e-07,
+        "integral_err_L2": 1.1102230246251565e-14,
+        "integral_err_L3": 0.0
+      }
+    },
+    {
+      "id": "W02",
+      "kind": "weakness",
+      "title": "No hidden loops or opaque special functions",
+      "verdict": "met",
+      "evidence": "Compiled flat path over exp/log/sin/cos/root/pow/div: generated C has 0 loops, 0 LUT/array hits, 0 SFU calls in disassembly, 3698 instructions; matches Python oracle at x=1.3 (diff 0). Flat DD division: 7400 exact rational quotients (1..80 grid + 1000 random), max rel err 5.916e-33; all within 1e-30: 7400/7400. Python reference: SFU-like math calls 0; data-dependent while loops in elementary/evaluator 0; scalar.py 3 while loops (oracle only). Scope: scalar primitives; integral quadrature and step nodes are not in the compiled backend and keep fixed Python schedules.",
+      "metrics": {
+        "sfu_calls": 0,
+        "flat_loops": 0,
+        "lut_hits": 0,
+        "backend_instructions": 3698,
+        "backend_sfu": 0,
+        "backend_diff": 0.0,
+        "division_pairs": 7400,
+        "division_max_rel_err": 5.916456789157588e-33,
+        "scalar_while_loops": 3
+      }
+    },
+    {
+      "id": "W03",
+      "kind": "weakness",
+      "title": "Perturbation resilience",
+      "verdict": "met",
+      "evidence": "One symbolic template exp(-x^2 - p*x^4) evaluated at p=[0.0, 1e-06, 0.001, 1.0]: [0.778800783071, 0.778800734396, 0.778752109544, 0.731615628947]. d/dp at p=0,x=0.5 = -0.0486750489419628 vs analytic -0.0486750489419628 (err 0). Integral over [0,1] at L2: [0.746824132812, 0.746824032544, 0.74672388882, 0.666805452448]; no representation change or failure.",
+      "metrics": {
+        "values": [
+          0.7788007830714049,
+          0.7788007343963574,
+          0.7787521095435265,
+          0.7316156289466418
+        ],
+        "integral_values": [
+          0.7468241328124159,
+          0.7468240325436426,
+          0.7467238888204644,
+          0.6668054524479384
+        ],
+        "dp": -0.048675048941962805,
+        "dp_err": 0.0
+      }
+    },
+    {
+      "id": "W04",
+      "kind": "weakness",
+      "title": "Coupled and nonlinear collapse",
+      "verdict": "met",
+      "evidence": "Affine recurrence x_(k+1)=0.7x_k-0.2 closed symbolically for n=1000; closed form vs direct Halo iteration diff 0. Second-order coupled linear recurrence x_(k+2)=0.7x_(k+1)+0.2x_k closes for n=30; diff vs direct 0. Complex-root second order raises NoClosedFormError: True; logistic nonlinear recurrence raises: True. Mean-value enclosure rule for iterate nodes: logistic (r=3.7, x0=0.2) width 1.696e-13 at step 16; exact Fraction orbit from x0=1/5 contained at all 16 steps: True. Damped Duffing oscillator (h=1/100,c=1/10,a=1/2) exact Fraction orbit contained through 10 steps: True; enclosure width 2.776e-17 at step 1 and 7.191e-11 at step 1000. Logistic failure boundary: first width>=1 at N=88 (exact-rational start N=88); growth 1.506x per step; caller must refuse or use validated high-precision fallback for n>=N. Measured nonlinear logistic map: vs exact Fraction over 16 steps max relative error 7.059e-15; over 10,000 steps vs 90-digit Decimal, absolute error at step 1 5.307e-17, step 50 2.573e-09, step 100 4.730e-01, step 1000 2.120e-02, step 10000 6.412e-01; first error >1e-10 at step 50. See ENCLOSURE.md for checkpoint widths and the failure boundary. Lipschitz_bound still raises IntervalError('no derivative rule for iterate') for iterate. Maneuver 2 (recurrence2 atom) settles coupled linear recurrences; the validated enclosure + explicit N=88 refusal boundary settles the nonlinear iterate evidence.",
+      "metrics": {
+        "affine_closed_vs_direct": 0.0,
+        "order2_diff": 0.0,
+        "order2_complex_raises": true,
+        "nonlinear_raises": true,
+        "logistic_exact_steps": 16,
+        "logistic_exact_max_rel": 7.058721379503758e-15,
+        "logistic_err_step50": 2.573043367124262e-09,
+        "logistic_err_step100": 0.4729836013783798,
+        "logistic_err_step1000": 0.021203701518819194,
+        "logistic_err_step10000": 0.6412295807482156,
+        "logistic_first_gt_1e10": 50,
+        "logistic_enclosure_width16": 1.6964207816272392e-13,
+        "logistic_enclosure_exact16": true,
+        "logistic_enclosure_failure_N": 88,
+        "logistic_enclosure_failure_N_rational": 88,
+        "logistic_enclosure_growth": 1.5064344434530956,
+        "oscillator_enclosure_exact10": true,
+        "oscillator_enclosure_width1": 2.7755575615628914e-17,
+        "oscillator_enclosure_width1000": 7.190625872510736e-11
+      }
+    },
+    {
+      "id": "W05",
+      "kind": "weakness",
+      "title": "No combinatorial explosion",
+      "verdict": "met",
+      "evidence": "Sum of N repeated-factor terms: ops N=10/20/40 -> 28/58/118 (slope 3.00 ops per added term, linear, not exponential). 30 repeated squarings of (x+1) compress to 2 ops (pow node); nodes 4. No distribution blow-up by default; worst-case minimal forms remain undecidable.",
+      "metrics": {
+        "ops_N10": 28,
+        "nodes_N10": 39,
+        "ops_N20": 58,
+        "nodes_N20": 79,
+        "ops_N40": 118,
+        "nodes_N40": 159,
+        "growth_slope": 3.0,
+        "diamond_ops": 2
+      }
+    },
+    {
+      "id": "W06",
+      "kind": "weakness",
+      "title": "Automatic shared substructure",
+      "verdict": "met",
+      "evidence": "s=exp(sin(x)) used in s^3+s^2+s: DAG unique nodes 7, unfolded tree nodes 13, sharing factor 1.86x. Hash-consing gives identity sharing (s is s); comparison is by object identity.",
+      "metrics": {
+        "unique_nodes": 7,
+        "unfolded_nodes": 13,
+        "ratio": 1.8571428571428572
+      }
+    },
+    {
+      "id": "W07",
+      "kind": "weakness",
+      "title": "Unified discrete and continuous math",
+      "verdict": "partial",
+      "evidence": "Lattice/rounding identities checked at 3523 points: mismatches 0 (tol 1e-25 rel). Forms use abs/min/max/floor/mod ops without piecewise trees, but the scalar layer uses comparisons/blends; exact floor/mod cannot be a finite polynomial/rational identity (they are discontinuous step functions).",
+      "metrics": {
+        "checks": 3523,
+        "mismatches": 0,
+        "identities": 7
+      }
+    },
+    {
+      "id": "W08",
+      "kind": "weakness",
+      "title": "Canonical simplicity",
+      "verdict": "partial",
+      "evidence": "6/6 bounded normalizer rewrites hit the expected minimal form: like terms: (5 * (x + 1)); repeated product: (x)^3; root-power law: x; x+x: (2 * x); x-x: 0; constant fold: 1. Normalizer leaves sin(x)^2+cos(x)^2 unsimplified (ops 5), but bounded e-graph saturation reduces it to '1'. Maneuver 3 bounded fragment: normalizer + e-graph are not a global canonical form decision procedure (Richardson).",
+      "metrics": {
+        "rewrites_passed": 6,
+        "rewrites_total": 6,
+        "trig_ops": 5,
+        "egraph_trig": "1"
+      }
+    },
+    {
+      "id": "W09",
+      "kind": "weakness",
+      "title": "Zero catastrophic cancellation",
+      "verdict": "partial",
+      "evidence": "x^2+1e9*x+1 small root: float64 relative error 1.000e+00; Halo relative error 2.068e-16. Beyond 106 bits, (10^40+1)-10^40 returns 0.0 (small term lost=True). Eliminates catastrophic cancellation within ~106 mantissa bits, not for arbitrary dynamic range.",
+      "metrics": {
+        "double_rel_err": 1.0,
+        "halo_rel_err": 2.067951531382569e-16,
+        "beyond_capacity_lost": true
+      }
+    },
+    {
+      "id": "W10",
+      "kind": "weakness",
+      "title": "Zero intermediate overflow/underflow",
+      "verdict": "met",
+      "evidence": "1.5^1e6: float overflow; Halo log2=584962.500721 vs 584962.500721. (1e-300)^10: float 0.0; Halo nonzero, log2=-9965.784. 1e300*1e300 Halo log2=1993.157. exp(1e6) Halo log2=1442695.040889 vs 1442695.040889. Normalized mantissa + unbounded integer exponent: no overflow/underflow in intermediates (exponent field width is the only bound).",
+      "metrics": {
+        "huge_log2": 584962.5007211561,
+        "huge_ref": 584962.5007211561,
+        "tiny_log2": -9965.784284662088,
+        "float_overflow": true,
+        "float_tiny": 0.0,
+        "prod_log2": 1993.1568569324174,
+        "exp_log2": 1442695.0408889635,
+        "exp_ref": 1442695.0408889635
+      }
+    },
+    {
+      "id": "W11",
+      "kind": "weakness",
+      "title": "Zero singularities / division-by-zero traps",
+      "verdict": "met",
+      "evidence": "Removable analytic singularities resolved by Taylor-jet division: 7/7 pass, worst error 0. Non-removable/non-smooth points raise DomainError: 4/4 (no NaN/Inf returned). Direct point evaluation at a singular input still raises; use the algebra's limit/jet operation there.",
+      "metrics": {
+        "worst_removable_error": 0.0,
+        "removable": 7,
+        "rejected": 4,
+        "nonremovable": 4
+      }
+    },
+    {
+      "id": "W12",
+      "kind": "weakness",
+      "title": "Well-conditioned evaluation",
+      "verdict": "partial",
+      "evidence": "f(x)=(x-1)^8 at x=1.001 (condition number |x f'/f|=8008.0): factored Halo rel err 9.318e-33; expanded binomial Halo rel err 1.558e-06; expanded float64 rel err 1.554e+10. At x=1+2^-20 condition number is 8.389e+06; input-conditioning amplification is inherent and cannot be removed by any representation. Factored forms + 106-bit arithmetic remove arithmetic error, not the mathematical condition number.",
+      "metrics": {
+        "condition": 8008.000000000881,
+        "condition_xa": 8388616.0,
+        "factored_halo_err": 9.318205824409585e-33,
+        "expanded_halo_err": 1.5581794479921416e-06,
+        "expanded_double_err": 15543122345.765886
+      }
+    },
+    {
+      "id": "W13",
+      "kind": "weakness",
+      "title": "Adaptive early-exit / trivial shortcuts",
+      "verdict": "partial",
+      "evidence": "Trivial algebraic cases fold at construction to 0 ops: {'exp(0)': 0, 'integral with lo=hi': 0, 'sin(x*0)': 0, 'x*0+1': 0}. Repeated evaluation deterministic 20/20. Compiled packed C opt-in early exit (tolerance branch, tol=1e-12) tested on 100 forms (50 exact-zero, 50 sub-tolerance residuals): skipped expensive subtree in 100/100, worst absolute error vs 90-digit Decimal in C path 1.228e-12 (<= 4*tol). Branch/instruction counts off vs on (three F shapes): off [(1122, 0), (1118, 0), (1132, 0)], on [(1209, 1), (1202, 1), (1217, 1)]; the branch raises instruction count, so guardrail 3 rejects it as default. The default compiled path keeps 0 branches (branch list empty); W13 stays partial with the branch available only as an opt-in experiment.",
+      "metrics": {
+        "trivial_ops": {
+          "exp(0)": 0,
+          "integral with lo=hi": 0,
+          "sin(x*0)": 0,
+          "x*0+1": 0
+        },
+        "deterministic": true,
+        "early_exit_cases": 100,
+        "early_exit_skipped": 100,
+        "early_exit_worst_abs_error": 1.2278003079323822e-12,
+        "early_exit_tol": 1e-12,
+        "early_exit_zero_cases": 50,
+        "early_exit_tol_cases": 50,
+        "compiled_off": [
+          [
+            1122,
+            0
+          ],
+          [
+            1118,
+            0
+          ],
+          [
+            1132,
+            0
+          ]
+        ],
+        "compiled_on": [
+          [
+            1209,
+            1
+          ],
+          [
+            1202,
+            1
+          ],
+          [
+            1217,
+            1
+          ]
+        ],
+        "guardrail3_budget_exceeded": true,
+        "default_branch_list": "empty (0 packed branches)"
+      }
+    },
+    {
+      "id": "W14",
+      "kind": "weakness",
+      "title": "Zero expensive transcendentals",
+      "verdict": "met",
+      "evidence": "All primitives evaluated with math SFU names replaced by raising stubs: SFU calls 0. Banned source-call hits 0. Static FLOP weights (FMA/ALU class): {'exp': 19, 'sin': 23, 'cos': 23, 'log': 33, 'root_5': 56, 'integral': 120}. Exp/log/sin/cos use fixed polynomials; root uses fixed Newton steps; integral fixed quadrature; range reduction uses ALU/integer shifts. Scalar division uses exact-rational rounding in this reference (see W02/LIMITS); no SFU call is involved.",
+      "metrics": {
+        "sfu_calls": 0,
+        "banned_source_hits": 0,
+        "weighted_ops": {
+          "exp": 19,
+          "sin": 23,
+          "cos": 23,
+          "log": 33,
+          "root_5": 56,
+          "integral": 120
+        }
+      }
+    },
+    {
+      "id": "W15",
+      "kind": "weakness",
+      "title": "Low register pressure",
+      "verdict": "met",
+      "evidence": "Ershov tree-register estimates on samples: {'poly': {'ops': 4, 'depth': 3, 'regs': 3, 'weighted': 7}, 'exp_sin': {'ops': 4, 'depth': 3, 'regs': 2, 'weighted': 43}, 'root_log': {'ops': 6, 'depth': 4, 'regs': 3, 'weighted': 92}, 'sum8': {'ops': 22, 'depth': 5, 'regs': 4, 'weighted': 198}}. Max 4. Compiler-output measurement of 16 packed probes at -O2/-O3 (gcc disassembly + -fstack-usage, GP liveness excludes rsp/rip): measured ceilings **144 stack bytes per call**, **15 live GP registers**, **52 spill load/store ops**, **17 store-forwarding pairs**. The suite enforces these bounds against reg_spill_results.json; see REG_SPILL.md. Scope: measured ceilings for this compiler/CPU build, not architectural limits; liveness is a static asm analysis and store-forward pairs are a 12-instruction window count.",
+      "metrics": {
+        "samples": {
+          "poly": {
+            "ops": 4,
+            "depth": 3,
+            "regs": 3,
+            "weighted": 7
+          },
+          "exp_sin": {
+            "ops": 4,
+            "depth": 3,
+            "regs": 2,
+            "weighted": 43
+          },
+          "root_log": {
+            "ops": 6,
+            "depth": 4,
+            "regs": 3,
+            "weighted": 92
+          },
+          "sum8": {
+            "ops": 22,
+            "depth": 5,
+            "regs": 4,
+            "weighted": 198
+          }
+        },
+        "max_registers": 4,
+        "measured_bounds": {
+          "max_stack_bytes": 144,
+          "max_live_regs": 15,
+          "max_spill_ops": 52,
+          "max_store_forward_pairs": 17
+        },
+        "measured_probe_count": 16
+      }
+    },
+    {
+      "id": "W16",
+      "kind": "weakness",
+      "title": "Shallow critical paths",
+      "verdict": "met",
+      "evidence": "Serial 8-term sum canonicalized: depth 3 (source left-deep depth 8), ops 7, ILP 2.333. Serial 7-factor product of affine terms: depth 4, ops 14, ILP 3.5. Associative sums/products are flattened and rebuilt as balanced sub-trees; nested non-associative chains keep their inherent depth.",
+      "metrics": {
+        "sum_depth": 3,
+        "sum_ops": 7,
+        "sum_ilp": 2.333,
+        "product_depth": 4,
+        "product_ops": 14,
+        "product_ilp": 3.5
+      }
+    },
+    {
+      "id": "W17",
+      "kind": "weakness",
+      "title": "Human-readable / auditable structure",
+      "verdict": "met",
+      "evidence": "Shared expression pretty-prints with 2 lines, 1 let-binding(s), longest line 35 chars: 'let t1 = exp(sin(((x)^2 + 1)))'. Named forms: root -> 'root_5(x)', integral -> 'int_x[0, 1](exp((-1 * (x)^2)))'. No walls of raw coefficients.",
+      "metrics": {
+        "lines": 2,
+        "lets": 1,
+        "max_line_len": 35
+      }
+    },
+    {
+      "id": "W18",
+      "kind": "weakness",
+      "title": "Progressive / anytime refinement",
+      "verdict": "met",
+      "evidence": "Relative error at grades 1->4: {'exp': ['7.625e-12', '5.358e-20', '9.086e-29', '7.635e-34'], 'log': ['1.456e-13', '2.537e-19', '4.924e-25', '1.201e-32'], 'sin': ['1.565e-08', '1.845e-13', '7.108e-19', '1.145e-24'], 'root_5': ['3.165e-11', '5.694e-33', '5.037e-33', '5.037e-33'], 'integral': ['4.468e-07', '1.489e-14', '1.175e-21', '1.062e-28']}. Monotone non-increasing: 5/5. Certified remainder bounds (exp/log/sin/cos/root_5, levels 1-4): 20/20 actual <= bound; worst actual/bound ratio 9.987e-01. Strict hardware check |err| <= 0.5 f32 ULP at grade 3: 19/20 (grade-1 cos is the strict miss); equiv_JND acceptance at L=0.5, T=0.00609375: 20/20; non-transitivity (0,0.9T,1.8T) -> (True, True, False). Quadrature certificates (7 integrands x 4 grades; GL4/GL8/GL16/GL16): 28/28 actual <= bound; worst actual/bound ratio 0.731 (exp(x) L1 3.27e-08 <= 8.17e-08; exp(-x^2) L4 7.93e-29 <= 2.34e-27). Scope: computed certificates for the tested C^{2n} integrands with supplied derivative bounds; root/abs/step/singular integrands stay uncertified; not proof-assistant output.",
+      "metrics": {
+        "errors": {
+          "exp": [
+            7.625327032966153e-12,
+            5.358144416701275e-20,
+            9.08607757275144e-29,
+            7.63504696336691e-34
+          ],
+          "log": [
+            1.4557317227308728e-13,
+            2.5374025426833173e-19,
+            4.924471243656694e-25,
+            1.2010693333307127e-32
+          ],
+          "sin": [
+            1.5646253992864536e-08,
+            1.8447891272896027e-13,
+            7.108265163665052e-19,
+            1.1453089807090809e-24
+          ],
+          "root_5": [
+            3.165061283788521e-11,
+            5.693825552126645e-33,
+            5.0365385947865146e-33,
+            5.0365385947865146e-33
+          ],
+          "integral": [
+            4.4679478587398875e-07,
+            1.488763596240308e-14,
+            1.1749974080513185e-21,
+            1.0623658230077e-28
+          ]
+        },
+        "monotone": {
+          "exp": true,
+          "log": true,
+          "sin": true,
+          "root_5": true,
+          "integral": true
+        },
+        "cert_checks": 20,
+        "cert_failures": 0,
+        "cert_worst_ratio": 0.9987214673187339,
+        "f32_strict_pass": 19,
+        "jnd_pass": 20,
+        "points": 20,
+        "nontransitivity": [
+          true,
+          true,
+          false
+        ],
+        "quad_checks": 28,
+        "quad_failures": 0,
+        "quad_worst_ratio": 0.7306790260372935
+      }
+    },
+    {
+      "id": "S01",
+      "kind": "strength",
+      "title": "O(1) constant-time evaluation",
+      "verdict": "met",
+      "evidence": "Compiled packed backend: 2237 instructions, 0 branch sites, same binary executed at x=1e-6, 1, 1e6; max diff vs Python oracle 0. Static form weighted_ops 48, depth 4; log2 values [0.0, -0.625, -21.446]. Packed composite audit at -O2/-O3 has 0 branch instructions for every probe: h_exp 717/717, h_log 906/906, h_sin 873/873, h_cos 883/883, h_sqrt 835/835, h_div 227/227, h_root5 1084/1136, h_falloff 1732/1733. Static worst-case cycle bounds are recorded in WORST_CASE.md with assumptions A1-A8 (no cache misses, no interrupts, constant frequency, in-order serial schedule, worst-case latency table, static call expansion, divider cap 25 cycles, no external libm call). O3 serial bounds (cycles/lane, executed instructions): i_add 249 (233), i_sub 280 (244), i_mul 102 (96), i_div 308 (212), h_exp 1962 (670), h_log 3033 (860), h_sin 2327 (815), h_cos 2333 (825), h_sqrt 8168 (6059), h_root5 12728 (9630), h_falloff 4525 (1622), i_recip 310 (215), i_fma 437 (293), i_abs 5 (5), i_sel 4 (4), i_cmp 29 (29). Measured O3 64-lane medians: add 58.6, sub 59.9, mul 33.6, div 103.5 cycles/lane; bound/median ratio is about 2.4x-5.2x, large because the bound serializes independent instructions and compares single-lane latency with 64-lane throughput. The only microarchitecture-dependent latency is divsd/vdivsd (assumed cap 25 cycles); no unbounded instruction or libm call exists in the path. Software Vulkan (lavapipe, not a hardware GPU), new 16-byte packed shader, 1,000,000 lanes/op: add 1.174e8 lanes/s, sub 9.451e7, mul 1.075e8, div 5.429e7; software only. S01 moves to met: the bound is recorded with its assumptions and covers every packed primitive in the default path; the GPU path remains software only.",
+      "metrics": {
+        "weighted_ops": 48,
+        "ops": 7,
+        "depths": 4,
+        "backend_instructions": 2237,
+        "backend_branches": 0,
+        "backend_max_diff": 0.0,
+        "gpu_label": "software Vulkan (lavapipe), not a hardware GPU",
+        "cpu_avx2_branchless_cpl": 45.92,
+        "cpu_avx2_branchy_cpl": 61.23,
+        "intrep_instr": "238/244/147/242",
+        "intrep_branches": 0,
+        "packed_composite_branches": 0,
+        "worst_case_o3_bounds": {
+          "h_cos": 2333,
+          "h_exp": 1962,
+          "h_falloff": 4525,
+          "h_log": 3033,
+          "h_root5": 12728,
+          "h_sin": 2327,
+          "h_sqrt": 8168,
+          "i_abs": 5,
+          "i_add": 249,
+          "i_cmp": 29,
+          "i_div": 308,
+          "i_fma": 437,
+          "i_mul": 102,
+          "i_recip": 310,
+          "i_sel": 4,
+          "i_sub": 280
+        },
+        "worst_case_o3_instr": {
+          "h_cos": 825,
+          "h_exp": 670,
+          "h_falloff": 1622,
+          "h_log": 860,
+          "h_root5": 9630,
+          "h_sin": 815,
+          "h_sqrt": 6059,
+          "i_abs": 5,
+          "i_add": 233,
+          "i_cmp": 29,
+          "i_div": 212,
+          "i_fma": 293,
+          "i_mul": 96,
+          "i_recip": 215,
+          "i_sel": 4,
+          "i_sub": 244
+        },
+        "worst_case_assumptions": "A1-A8 in WORST_CASE.md; divsd cap 25 cycles",
+        "intrep_cycles_w64": "I_add 58.6 vs H_add 65.9; I_mul 33.6 vs H_mul 41.7; I_div 103.5 vs H_div 746.4; exp 750.4 vs 5308.2; log 713.5 vs 6045.9; sin 802.9 vs 2829.9; cos 788.0 vs 2460.3; root5 3586.4 vs 16254.6 (medians)",
+        "intrep_gpu": "new 16-byte packed shader: add 1.174e8, sub 9.451e7, mul 1.075e8, div 5.429e7 lanes/s (lavapipe software)",
+        "log2_values": {
+          "1e-06": 7.213455366361643e-07,
+          "1.0": -0.6251112688293479,
+          "1000000.0": -21.44617141174762
+        }
+      }
+    },
+    {
+      "id": "S02",
+      "kind": "strength",
+      "title": "Zero memory bandwidth / cache footprint",
+      "verdict": "met",
+      "evidence": "Per-point output is one Halo (2 doubles + integer exponent, ~24 payload bytes); expression has 8 unique nodes and no runtime LUT/texture. All constants live in code; no array is indexed by a runtime input. A 1024^2 float field would need 4194304 bytes. Reference interpreter keeps a per-form memo dict; a compiled circuit needs only registers.",
+      "metrics": {
+        "unique_nodes": 8,
+        "lut_bytes": 0,
+        "table_bytes": 4194304
+      }
+    },
+    {
+      "id": "S03",
+      "kind": "strength",
+      "title": "Deterministic execution time",
+      "verdict": "met",
+      "evidence": "Value determinism: Python 50/50, compiled 50/50 identical results. Reference primitive/evaluator branch sites: 28; compiled default composite: 2654 instructions, 0 branch instructions. Packed default library audit at -O2 and -O3 has 0 branch instructions for every primitive and composite probe: add/sub/mul/div 238/244/147/242; abs 5, sel 4, cmp 30, recip 229; h_exp 717/717, h_log 906/906, h_sin 873/873, h_cos 883/883, h_sqrt 835/835, h_div 227/227, h_root5 1084/1136, h_falloff 1732/1733. Remaining branch list is empty. All composite instruction counts are below the legacy branchy chain limits (div 227 < 2065, log 906/906 < 3938, root5 1084/1136 < 1833). The compiled default path is fixed-schedule packed I, so S03 moves to met for the compiled library; the Python reference interpreter keeps its own loops and exact-rational paths and is not the real-time path. Legacy H helper audit remains recorded for comparison only: ['h_pow2i branchless mask/select: rejected as default: 0 branches but 37 > 13 instructions (guardrail 3); shipped opt-in as h_pow2i_bl', 'h_sc branchless bit-level scale: rejected as default: 0 branches but 26 > 14 instructions; shipped opt-in as h_sc_bl', 'h_norm branchless normalization: rejected as default: 0 branches but 138 > 112 instructions; best 0-branch norm; shipped opt-in as h_norm_bl', 'h_add branchless add: rejected as default: 0 branches but 274 > 184 instructions; shipped opt-in as h_add_bl', 'h_sub branchless sub: rejected as default: 0 branches but 289 > 159 instructions; shipped opt-in as h_sub_bl', 'h_norm half-measure: h_sc -> h_sc_bl: rejected by guardrail 3: branches 18 -> 14 but instructions 112 -> 145', 'h_norm half-measure: frexp -> lean bit frexp: rejected by guardrail 3: branches 18 -> 17 but instructions 112 -> 174', 'h_add half-measure: h_norm -> h_norm_bl only: rejected by guardrail 3: branches 25 -> 6 but instructions 184 -> 209', 'h_add half-measure: h_sc_bl + h_norm_bl: rejected by guardrail 3: branches 25 -> 6 but instructions 184 -> 209', 'h_pow2i ternary clamp: accepted: 13 < 15 instructions and 1 < 2 branches; remaining jg is data-dependent'].",
+      "metrics": {
+        "deterministic": true,
+        "backend_deterministic": true,
+        "branch_sites": 28,
+        "backend_branches": 0,
+        "backend_instructions": 2654,
+        "packed_per_op": {
+          "i_add": {
+            "O2": [
+              240,
+              0
+            ],
+            "O3": [
+              240,
+              0
+            ]
+          },
+          "i_mul": {
+            "O2": [
+              102,
+              0
+            ],
+            "O3": [
+              102,
+              0
+            ]
+          },
+          "i_div": {
+            "O2": [
+              227,
+              0
+            ],
+            "O3": [
+              227,
+              0
+            ]
+          },
+          "i_abs": {
+            "O2": [
+              5,
+              0
+            ],
+            "O3": [
+              5,
+              0
+            ]
+          },
+          "i_sel": {
+            "O2": [
+              4,
+              0
+            ],
+            "O3": [
+              4,
+              0
+            ]
+          },
+          "i_cmp": {
+            "O2": [
+              30,
+              0
+            ],
+            "O3": [
+              30,
+              0
+            ]
+          },
+          "i_recip": {
+            "O2": [
+              229,
+              0
+            ],
+            "O3": [
+              229,
+              0
+            ]
+          },
+          "h_exp": {
+            "O2": [
+              717,
+              0
+            ],
+            "O3": [
+              717,
+              0
+            ]
+          },
+          "h_log": {
+            "O2": [
+              906,
+              0
+            ],
+            "O3": [
+              906,
+              0
+            ]
+          },
+          "h_sin": {
+            "O2": [
+              873,
+              0
+            ],
+            "O3": [
+              873,
+              0
+            ]
+          },
+          "h_cos": {
+            "O2": [
+              883,
+              0
+            ],
+            "O3": [
+              883,
+              0
+            ]
+          },
+          "h_sqrt": {
+            "O2": [
+              835,
+              0
+            ],
+            "O3": [
+              835,
+              0
+            ]
+          },
+          "h_div": {
+            "O2": [
+              227,
+              0
+            ],
+            "O3": [
+              227,
+              0
+            ]
+          },
+          "h_root5": {
+            "O2": [
+              1084,
+              0
+            ],
+            "O3": [
+              1136,
+              0
+            ]
+          },
+          "h_falloff": {
+            "O2": [
+              1732,
+              0
+            ],
+            "O3": [
+              1733,
+              0
+            ]
+          }
+        },
+        "packed_branches": 0,
+        "branch_list": [],
+        "intrep_instr": "238/244/147/242",
+        "intrep_branches": 0,
+        "intrep_cycles_w64": "I_add 58.6 vs H_add 65.9; I_mul 33.6 vs H_mul 41.7; I_div 103.5 vs H_div 746.4; exp 750.4 vs 5308.2; log 713.5 vs 6045.9; sin 802.9 vs 2829.9; cos 788.0 vs 2460.3; root5 3586.4 vs 16254.6 (medians)",
+        "intrep_default": "integer type (INTREP_DEFAULT=True; O3 w64 add ratio 0.909 <= 1.10 rule and <= 0.95 target)",
+        "intrep_gpu": "new 16-byte packed shader: add 1.174e8, sub 9.451e7, mul 1.075e8, div 5.429e7 lanes/s (lavapipe software)",
+        "guardrail_experiments": [
+          {
+            "name": "h_pow2i branchless mask/select",
+            "old": [
+              13,
+              1
+            ],
+            "new": [
+              37,
+              0
+            ],
+            "decision": "rejected as default: 0 branches but 37 > 13 instructions (guardrail 3); shipped opt-in as h_pow2i_bl"
+          },
+          {
+            "name": "h_sc branchless bit-level scale",
+            "old": [
+              14,
+              2
+            ],
+            "new": [
+              26,
+              0
+            ],
+            "decision": "rejected as default: 0 branches but 26 > 14 instructions; shipped opt-in as h_sc_bl"
+          },
+          {
+            "name": "h_norm branchless normalization",
+            "old": [
+              112,
+              18
+            ],
+            "new": [
+              138,
+              0
+            ],
+            "decision": "rejected as default: 0 branches but 138 > 112 instructions; best 0-branch norm; shipped opt-in as h_norm_bl"
+          },
+          {
+            "name": "h_add branchless add",
+            "old": [
+              184,
+              25
+            ],
+            "new": [
+              274,
+              0
+            ],
+            "decision": "rejected as default: 0 branches but 274 > 184 instructions; shipped opt-in as h_add_bl"
+          },
+          {
+            "name": "h_sub branchless sub",
+            "old": [
+              159,
+              25
+            ],
+            "new": [
+              289,
+              0
+            ],
+            "decision": "rejected as default: 0 branches but 289 > 159 instructions; shipped opt-in as h_sub_bl"
+          },
+          {
+            "name": "h_norm half-measure: h_sc -> h_sc_bl",
+            "old": [
+              112,
+              18
+            ],
+            "new": [
+              145,
+              14
+            ],
+            "decision": "rejected by guardrail 3: branches 18 -> 14 but instructions 112 -> 145"
+          },
+          {
+            "name": "h_norm half-measure: frexp -> lean bit frexp",
+            "old": [
+              112,
+              18
+            ],
+            "new": [
+              174,
+              17
+            ],
+            "decision": "rejected by guardrail 3: branches 18 -> 17 but instructions 112 -> 174"
+          },
+          {
+            "name": "h_add half-measure: h_norm -> h_norm_bl only",
+            "old": [
+              184,
+              25
+            ],
+            "new": [
+              209,
+              6
+            ],
+            "decision": "rejected by guardrail 3: branches 25 -> 6 but instructions 184 -> 209"
+          },
+          {
+            "name": "h_add half-measure: h_sc_bl + h_norm_bl",
+            "old": [
+              184,
+              25
+            ],
+            "new": [
+              209,
+              6
+            ],
+            "decision": "rejected by guardrail 3: branches 25 -> 6 but instructions 184 -> 209"
+          },
+          {
+            "name": "h_pow2i ternary clamp",
+            "old": [
+              15,
+              2
+            ],
+            "new": [
+              13,
+              1
+            ],
+            "decision": "accepted: 13 < 15 instructions and 1 < 2 branches; remaining jg is data-dependent"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S04",
+      "kind": "strength",
+      "title": "Embarrassing parallelism",
+      "verdict": "met",
+      "evidence": "64 values evaluated across 8 threads match sequential results 64/64. Forms are immutable DAGs; the evaluator has no global mutable state and no loop-carried dependency between points. No speedup is claimed (Python GIL); this checks independence.",
+      "metrics": {
+        "tasks": 64,
+        "threads": 8,
+        "matches": 64
+      }
+    },
+    {
+      "id": "S05",
+      "kind": "strength",
+      "title": "Zero cumulative drift",
+      "verdict": "met",
+      "evidence": "Affine recurrence x_(k+1)=0.99x_k+0.01, x0=0, n=2000: closed Halo form error 2.048e-32; direct float64 iteration error 2.315e-16. Direct evaluation at step n gives no cumulative drift for affine forms; general nonlinear iteration is not closed (W04).",
+      "metrics": {
+        "n": 2000,
+        "halo_rel_err": 2.0476357282273767e-32,
+        "float_iter_rel_err": 2.3153596282177207e-16
+      }
+    },
+    {
+      "id": "S06",
+      "kind": "strength",
+      "title": "Infinite resolution / scale invariance",
+      "verdict": "met",
+      "evidence": "Volume law V(2r)/V(r)=8 at r=1e-50,1,1e50: max relative residual 0. Sub-picoscale zoom exp(-(1e12 t)^2) at t=1e-12 (grade 4) vs 90-digit reference: rel err 1.964e-27. Formulas are continuous functions of arbitrary real input, not sampled grids; no resolution parameter exists.",
+      "metrics": {
+        "scale_residuals": {
+          "1e-50": 0.0,
+          "1.0": 0.0,
+          "1e+50": 0.0
+        },
+        "zoom_rel_err": 1.964376914397542e-27
+      }
+    },
+    {
+      "id": "S07",
+      "kind": "strength",
+      "title": "Exact boundaries, asymptotics, conservation",
+      "verdict": "met",
+      "evidence": "Unit-circle conservation x^2+y^2-1 max |residual| 1.849e-32 over 41 parameters; exact polynomial numerator proof zero: True; exact rational orbit check 41/41 zero residual. Harmonic energy E-0.5 max |residual| 3.125e-17 over 41 times; symbolic sin^2+cos^2=1 reduction gives energy zero: True. Root-power law is a structural identity (root_5(x)^5 is x: True). Scope: exact polynomial/trig identities cover these two conservation forms; pi remains a finite-precision constant so the float-sampled 41-time harmonic residual stays about 1e-17.",
+      "metrics": {
+        "circle_max": 1.8488927466117464e-32,
+        "energy_max": 3.12451419966184e-17,
+        "structural_root_law": true,
+        "circle_symbolic_zero": true,
+        "exact_rational_checks": 41,
+        "energy_symbolic_zero": true
+      }
+    },
+    {
+      "id": "S08",
+      "kind": "strength",
+      "title": "Exact analytical derivatives and integrals",
+      "verdict": "partial",
+      "evidence": "d/dx exp(sin(x^2)) at x=0.5 rel err 4.831e-22; fifth derivative sin at 0 error 0; d/dx root_5(x) at 32 error 0. Symbolic antiderivatives: int(3x^2+2x+1,0,1) err 0; int(exp(2x),0,1) err 4.441e-16; d/dx int sin(3x) err 0; exp(-x^2) raises NotIntegrableError (Liouville): True. Definite non-elementary integral uses fixed quadrature (L2 rel err 1.489e-14). Maneuver 2 keeps Integral as a native atom; general symbolic antiderivatives over R remain impossible (Liouville).",
+      "metrics": {
+        "chain_deriv_err": 4.831260555394658e-22,
+        "sin5_err": 0.0,
+        "root_deriv_err": 0.0,
+        "integral_L2_err": 1.488763596240308e-14,
+        "antideriv_poly_err": 0.0,
+        "antideriv_exp_err": 4.440892098500626e-16,
+        "antideriv_sin_err": 0.0,
+        "liouville_raised": true
+      }
+    },
+    {
+      "id": "S09",
+      "kind": "strength",
+      "title": "Exact algebraic invertibility",
+      "verdict": "met",
+      "evidence": "Symbolic inverse by algebra laws, no root-finding loop: exp(2x+1) -> (0.5 * (-1 + log(y))) (max err 0) | (3x-2)^5 -> (0.33333333333333331 * (2 + root_5(y))) (max err 0) | root_3(exp(x)+1) -> log((-1 + (y)^3)) (max err 0) | log(2x+3) -> (0.5 * (exp(y) + -3)) (max err 0). Covers affine rearrangement, exp/log, integer powers and n-th roots with the principal branch. Trigonometric inverses (branch choice) are not claimed.",
+      "metrics": {
+        "cases": 4,
+        "worst_roundtrip_error": 0.0
+      }
+    },
+    {
+      "id": "S10",
+      "kind": "strength",
+      "title": "Provable formal bounds",
+      "verdict": "partial",
+      "evidence": "Interval containment: 6000/6000 sampled points inside enclosures {'exp(sin x)+x^2': (1.0, 1.865146), 'root_3(x+2)/(x+3)': (0.271442, 0.453543), 'log(x^2+1)+|x-0.3|': (-0.0, 1.993147)}. Lipschitz bounds (derivative interval): {'exp(sin x)+x^2': (2.6151, 2.4092), 'root_3(x+2)/(x+3)': (0.0918, 0.0575)}; sampled secants above bound: 0/1200. Outward-rounded interval rules plus sampling; certified primitive remainder bounds are checked in W18 (20/20 actual <= bound). Quadrature certificates: 28/28 passed, worst ratio 0.731; Coq/Flocq coq/interval_quad.v proves interval add/mul/monotone rules, rounded-interval bridge, mean-value enclosure, gl_coeff positivity and quad_bound nonnegativity. coq/rounding_bridge.v proves nextafter_up_to_flocq_binary64, nextafter_down_to_flocq_binary64, binary64_zero_generic and binary64_subnormal_generic (exact/normal/zero/subnormal cases closed; arithmetic endpoints carry directed_exact records; transcendental maps still use guarded_approx). coq/poly_layer.v defines coefficient-list evaluation, product and degree length bound, proves monomial primitive derivative and closed-form monomial integral; it does not yet link that form to RiemannInt or prove Legendre orthogonality/roots. coq/integral_lemmas.v proves the five Riemann-integral facts (aliases integral_add, integral_ext, integral_const_mul, integral_mono, integral_abs = rint_add, rint_ext, rint_const_mul, rint_mono, rint_abs; coqc exit 0, no Axiom/Admitted). coq/gauss_legendre.v proves gauss_legendre_exactness, hermite_to_quad_algebra and gauss_legendre_error_bound conditional on named open hypotheses: legendre_orthogonality, legendre_roots_are_nodes, legendre_division, lagrange_exactness_lt_n, hermite_remainder and node_product_integral. S10 permanent limit: gauss_legendre_error_bound is proved modulo these named hypotheses; they are standard numerical analysis that Coq stdlib lacks, and the numeric certificates in the suite check them on the tested rules. The first open item is node_product_integral_identity: it needs a concrete Legendre polynomial, its real simple roots (nodes), and orthogonality. Arbitrary integrands need a supplied C^{2n} derivative bound and root/abs/step/singular integrands remain uncertified. Machine-checked SMT (Z3): TwoSum error identity proved (0.0007s, exact rationals with exact intermediate subtractions); bounded p=8 normalization hi+lo==exact and |lo|<=0.5 ulp(hi) proved (0.0013s); branchless vs branchy add 64-bit mask/select control flow proved (0.1366s, bounded exponents [-4,4], shared symbolic arithmetic). The full unbounded binary64 FPA attempt was unknown at the 3s timeout. Coq 8.18.0 + Flocq 4.1.3: coq/twosum.v now proves the full binary64 TwoSum error identity for all finite binary64 inputs with no overflow (binary64_twosum_error_identity, using Pff2Flocq TwoSum_correct copied locally as Pff2FlocqTS) and the residual normalization bound |b| <= 1/2 ulp(a) (binary64_twosum_residual_bound, using Core.Ulp.error_le_half_ulp_round). No lemma in Part 2 is open or Admitted; coqc exits 0. Coq/Flocq interval_quad.v (coqc exit 0, no Admitted) proves add_sound, mul_sound, map_inc_sound, map_dec_sound, rounded_interval_sound (conditional on outward monotone rounding), mean_value_enclosure via MVT_abs, flocq_round_monotone, gl_coeff_pos, quad_bound_nonneg. OPEN in Coq: gauss_legendre_error_bound (analytic Gauss-Legendre remainder theorem; interval/quadrature certificates below remain computed) and nextafter_to_flocq. Additional fpa2bv/bv-blast queries with a 600 s budget and the 1e8 exact-dyadic test for TwoSum and normalization (0 mismatches) are in Z3_IEEE_PROOFS.md and EXACT_1E8.md; tests are not proofs and do not upgrade S10. Maneuver 4 attaches local boxes for branch pruning; overflow safety comes from the unbounded exponent field (W10). Non-smooth derivative bounds are not implemented.",
+      "metrics": {
+        "interval_checks": 6000,
+        "interval_violations": 0,
+        "lipschitz_checks": 1200,
+        "lipschitz_violations": 0,
+        "smt": {
+          "two_sum": {
+            "name": "TwoSum error term exact (exact rationals, exact intermediate subtractions)",
+            "status": "proved",
+            "seconds": 0.0006616000000576605,
+            "note": "domain: bv=s-a, t1=s-bv, t2=a-t1, t3=b-bv, e=t2+t3 are exact; no-underflow assumption is explicit."
+          },
+          "normalized_pair": {
+            "name": "Normalized pair: hi+lo == exact and |lo| <= 0.5 ulp(hi) (p=8 dyadic model)",
+            "status": "proved",
+            "seconds": 0.0012502949998633994,
+            "note": "domain: N in [0,65535], E in [-4,4], round-to-nearest-even to p=8; u=2^(E-p)>0 symbolic. Not full binary64."
+          },
+          "branchless_add": {
+            "name": "Branchless add equals branchy add (bounded 64-bit mask/select control-flow model)",
+            "status": "proved",
+            "seconds": 0.1365560430003825,
+            "note": "domain: 64-bit hi/lo words, signed exponents in [-4,4]; full 64-bit masks checked against branch choices. Arithmetic after selection is a shared symbolic norm output; IEEE rounding is not modeled here."
+          }
+        },
+        "exact_1e8_cases": 100000000,
+        "exact_1e8_bad": 0,
+        "z3_ieee_budget_s": 600,
+        "z3_ieee_proved": 0,
+        "z3_ieee_unknown": 8,
+        "coq_outcome": "proved: TwoSum; interval add/mul/monotone/rounded/map, mean-value enclosure, gl_coeff/quad_bound; nextafter_up/down_to_flocq_binary64, zero/subnormal generic; poly layer eval/product/length + monomial derivative/closed form (coq/poly_layer.v); Riemann integral add/ext/const_mul/mono/abs (coq/integral_lemmas.v); gauss_legendre_exactness, hermite_to_quad_algebra, gauss_legendre_error_bound conditional on remaining named hypotheses (legendre_orthogonality, roots_as_nodes, division, lagrange_exactness_lt_n, hermite_remainder, node_product_integral); first open item node_product_integral_identity (coqc exit 0, no Admitted)",
+        "rounding_records": {
+          "exp(sin x)+x^2": {
+            "lo_round": "down",
+            "hi_round": "up",
+            "lo_case": "normal",
+            "hi_case": "normal",
+            "rounding": "directed_exact"
+          },
+          "root_3(x+2)/(x+3)": {
+            "lo_round": "down",
+            "hi_round": "up",
+            "lo_case": "normal",
+            "hi_case": "normal",
+            "rounding": "directed_exact"
+          },
+          "log(x^2+1)+|x-0.3|": {
+            "lo_round": "down",
+            "hi_round": "up",
+            "lo_case": "subnormal",
+            "hi_case": "normal",
+            "rounding": "directed_exact"
+          }
+        },
+        "arithmetic_rounding": {
+          "lo_round": "down",
+          "hi_round": "up",
+          "lo_case": "normal",
+          "hi_case": "normal",
+          "rounding": "directed_exact"
+        },
+        "round_cases": {
+          "zero": {
+            "value": 0.0,
+            "case": "zero",
+            "value_case": "zero",
+            "direction": "up"
+          },
+          "tiny_pos": {
+            "value": 5e-324,
+            "case": "nextafter",
+            "value_case": "subnormal",
+            "direction": "up"
+          },
+          "tiny_neg": {
+            "value": -5e-324,
+            "case": "nextafter",
+            "value_case": "subnormal",
+            "direction": "down"
+          },
+          "min_subnormal": {
+            "value": 5e-324,
+            "case": "subnormal",
+            "value_case": "subnormal",
+            "direction": "up"
+          },
+          "normal": {
+            "value": 0.1,
+            "case": "nearest_above",
+            "value_case": "normal",
+            "direction": "up"
+          }
+        }
+      }
+    },
+    {
+      "id": "S11",
+      "kind": "strength",
+      "title": "Algebraic rewriting / e-graph compatibility",
+      "verdict": "met",
+      "evidence": "Bounded e-graph: sin^2+cos^2 -> 1; x*y+x*z -> (x * (y + z)); distribution rule present and cost-extracted back to (x * (y + z)); x*y+3 -> fma(x, y, 3) (ops 2 -> 1). Compiled FMA on x*y+3: 306 vs baseline 390 instructions, static depth 1 vs 2; guardrail gate rejected constant-coefficient polynomial bloat (chosen unfused 448 instructions, accepted=False). Maneuver 3 bounded saturation: fixed iteration/node budget guarantees termination; this is not a complete canonicalizer (Richardson). Rewrites checked by extraction cost plus evaluation samples.",
+      "metrics": {
+        "factored": true,
+        "cube": true,
+        "root_law": true,
+        "egraph_trig": "1",
+        "egraph_fac": "(x * (y + z))",
+        "fma_ops_after": 1,
+        "compiled_instr_opt": 306,
+        "compiled_instr_base": 390,
+        "compiled_depth_opt": 1,
+        "compiled_depth_base": 2,
+        "poly_gate_rejected": true,
+        "poly_instr": 448
+      }
+    },
+    {
+      "id": "S12",
+      "kind": "strength",
+      "title": "High instruction-level parallelism",
+      "verdict": "met",
+      "evidence": "Balanced sum of 16 independent sin(kx) terms: ops 46, depth 6, ILP ops/depth 7.667, tree registers 5. Independent terms form parallel sub-trees; transcendental nodes are elementwise and stateless.",
+      "metrics": {
+        "ops": 46,
+        "depth": 6,
+        "ilp": 7.667,
+        "tree_registers": 5
+      }
+    },
+    {
+      "id": "S13",
+      "kind": "strength",
+      "title": "1-to-1 SIMD/SIMT vectorization",
+      "verdict": "partial",
+      "evidence": "64 lanes: Python same-schedule match 64/64; compiled packed default backend matches Python 64/64. Reference interpreter has 28 branch sites; compiled composite has 0 branch instructions among 2599. Packed default audit branches per probe: {'i_add': 0, 'i_mul': 0, 'i_div': 0, 'i_abs': 0, 'i_sel': 0, 'i_cmp': 0, 'i_recip': 0, 'h_exp': 0, 'h_log': 0, 'h_sin': 0, 'h_cos': 0, 'h_sqrt': 0, 'h_div': 0, 'h_root5': 0, 'h_falloff': 0}; remaining branch list is empty. Every composite has fewer instructions than the legacy branchy chain (div 227 < 2065, log 1312/1305 < 3938, root5 1109/1161 < 1833). Software Vulkan (lavapipe, not a hardware GPU), new 16-byte packed shader buffers, 1,000,000 lanes/op all normalized: add 1.174e8 lanes/s vs DD 6.999e7, sub 9.451e7, mul 1.075e8 vs DD 9.606e7, div 5.429e7 vs DD 2.741e7. CPU packed I add/sub/mul/div at O2 and O3 are 238/244/147/242 instructions, 0 branches; O3 w64 add 55.8 vs H_add 61.4 (ratio 0.909, target <=0.95), so INTREP_DEFAULT=True. S13 stays partial because the Vulkan run is software llvmpipe, not a hardware GPU, and no real hardware SIMT lockstep measurement exists.",
+      "metrics": {
+        "lanes": 64,
+        "matches": 64,
+        "branch_sites": 28,
+        "backend_branches": 0,
+        "backend_instructions": 2599,
+        "packed_branches_o3": {
+          "i_add": 0,
+          "i_mul": 0,
+          "i_div": 0,
+          "i_abs": 0,
+          "i_sel": 0,
+          "i_cmp": 0,
+          "i_recip": 0,
+          "h_exp": 0,
+          "h_log": 0,
+          "h_sin": 0,
+          "h_cos": 0,
+          "h_sqrt": 0,
+          "h_div": 0,
+          "h_root5": 0,
+          "h_falloff": 0
+        },
+        "packed_branches": 0,
+        "intrep_instr": "238/244/147/242",
+        "intrep_branches": 0,
+        "intrep_cycles_w64": "I_add 58.6 vs H_add 65.9; I_mul 33.6 vs H_mul 41.7; I_div 103.5 vs H_div 746.4 (medians)",
+        "intrep_default": "integer type (INTREP_DEFAULT=True)",
+        "intrep_gpu": "new 16-byte packed shader: add 1.174e8, sub 9.451e7, mul 1.075e8, div 5.429e7 lanes/s (lavapipe software)"
+      }
+    },
+    {
+      "id": "S14",
+      "kind": "strength",
+      "title": "Extreme Kolmogorov compression",
+      "verdict": "met",
+      "evidence": "Periodic two-circle distance-field scene serialized to 539 bytes JSON (194 bytes zlib), round-trip evaluated identically at 5/5 test points. A 1024^2 float field is 4194304 bytes: raw ratio 7782x, compressed ratio 21620x. Resolution-independent; scene is a scalar field, not a mesh/texture loader.",
+      "metrics": {
+        "raw_bytes": 539,
+        "zlib_bytes": 194,
+        "table_bytes": 4194304,
+        "raw_ratio": 7781.640074211503,
+        "zlib_ratio": 21620.123711340206,
+        "roundtrip_points": 5
+      }
+    },
+    {
+      "id": "S15",
+      "kind": "strength",
+      "title": "Global parametric editability",
+      "verdict": "met",
+      "evidence": "One parameter p edits sin(px)+p*exp(-p*x^2) globally: same form stats before/after (8 ops). Central finite difference (h=1e-6) vs exact d/dp: max error 2.736e-11; max output change 2.046e-06. Parameter is a symbolic variable; every output and derivative updates from one environment binding.",
+      "metrics": {
+        "ops": 8,
+        "max_fd_vs_ad": 2.7363888932541158e-11,
+        "max_output_change": 2.045783736442752e-06
+      }
+    },
+    {
+      "id": "S16",
+      "kind": "strength",
+      "title": "Grade-1 halo gate (f32-class accuracy)",
+      "verdict": "met",
+      "evidence": "Grade-1 halo `{double hi; float lo;}` (one double + one f32 correction, no second double) is gated only for its claimed class: f32-class: mixed max relative error <= 1e-6 on stated domain on `add/mul/div: positive a in [0.5,2], b magnitude in [0.5,2] (add same sign; mul/div random sign); exp/sin: x in [-8,8]`. Measured max H1 error 3.12e-07 <= claimed 1.0e-06: gate True. add: H1/f32 instr 5.33x, cycles 11.66x, max err 0; mul: H1/f32 instr 5.00x, cycles 5.45x, max err 0; div: H1/f32 instr 6.00x, cycles 3.63x, max err 0; exp: H1/f32 instr 25.50x, cycles 2.49x, max err 1.61e-07; sin: H1/f32 instr 28.00x, cycles 1.39x, max err 3.12e-07. Cost ratios are H1/f32 (higher means H1 costs more): add instr 5.33x cycles 11.66x, mul instr 5.00x cycles 5.45x, div instr 6.00x cycles 3.63x, exp instr 25.50x cycles 2.49x, sin instr 28.00x cycles 1.39x. GPU lanes/s (software Vulkan/lavapipe, not a hardware GPU): f32/H1 speed ratio add 2.41x, mul 1.53x, div 1.53x, exp 2.27x, sin 1.99x. This gate does not claim Halo-grade 106-bit accuracy; it claims only f32-class accuracy.",
+      "metrics": {
+        "claimed_accuracy_class": "f32-class: mixed max relative error <= 1e-6 on stated domain",
+        "max_H1_error": 3.1157613e-07,
+        "accuracy_gate_met": true,
+        "instr_ratios": {
+          "add": 5.333333333333333,
+          "mul": 5.0,
+          "div": 6.0,
+          "exp": 25.5,
+          "sin": 28.0
+        },
+        "cycle_ratios": {
+          "add": 11.65872156013001,
+          "mul": 5.45354004147329,
+          "div": 3.6326035596156876,
+          "exp": 2.4926189238981533,
+          "sin": 1.390652145156312
+        },
+        "err_H1": {
+          "add": 0.0,
+          "mul": 0.0,
+          "div": 0.0,
+          "exp": 1.61479963e-07,
+          "sin": 3.1157613e-07
+        },
+        "err_F32": {
+          "add": 1.12284383e-07,
+          "mul": 1.54833571e-07,
+          "div": 1.48024197e-07,
+          "exp": 2.92151677e-07,
+          "sin": 2.4125653e-07
+        }
+      }
+    }
+  ]
+}
