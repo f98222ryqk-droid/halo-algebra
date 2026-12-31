@@ -111,11 +111,10 @@ Accuracy on the same 3,064-pair seeded sample against f64 references
 f32 on the same sample shows the expected overflow and underflow exclusions
 (fewer valid pairs than the packed path).
 
-Timing: this run's timings are not recorded as a measurement. They were
-quantized to the 1 ms timer resolution (packed read 1.000, 2.000, 3.000 ms;
-f32 read 0 ms, which gave Infinity lanes/s and a NaN ratio). That run's
-timing output was replaced by the fixed harness in `demo/index.html`:
-repeated dispatches per sample (same repeat count, lanes and buffer for
-packed and f32, sized to about 200 ms per sample), timed around the submit
-and `device.queue.onSubmittedWorkDone()`, ns/lane and
-lanes/s from total lanes processed, and 0 ms samples retried once.
+Timing: the first two timing attempts were not measurements (attempt 1 was
+quantized to 1 ms, with a reading of 0 ms for f32; attempt 2 used a 1 ms
+clock that never advanced across 200,000 repeats), so they are not recorded
+as timings; both were replaced by the fixed harness in `demo/index.html`,
+which now times long windows (batches of dispatches until `performance.now()`
+has advanced by at least 300 ms, then per-dispatch time = elapsed ÷ counted
+dispatches).
