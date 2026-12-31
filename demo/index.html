@@ -62,7 +62,7 @@
 </div>
 
 <h2>Timing: packed Halo vs plain f32</h2>
-<p class="sub">Both paths run the same input buffer (same f32 input values, converted to the packed 16-byte type on the host for the packed path). Repetition happens inside the shader: each lane applies the op <code>iters</code> times in a serial chain (each step reads the previous result) and writes only the final value. <code>iters</code> is chosen once so one dispatch takes about 5–20 ms. A timed window submits <b>one dispatch at a time</b>, waits for <code>device.queue.onSubmittedWorkDone()</code>, reads <code>performance.now()</code>, and loops until 500 ms has passed, counting dispatches; <code>ms per dispatch = elapsed / dispatches</code> and <code>lanes/s = lanes × iters × dispatches / elapsed</code>. 1 warmup, then 5 windows per op; packed and f32 use the same lanes, iters and buffers. After a window the page reads the output back and checks the first 64 lanes against the same serial chain done in JavaScript: it prints “work verified: 64/64 lanes match” or “WORK NOT EXECUTED” and then no timing number. If an implied rate is above 1e13 lanes/s the page warns that the timer is not advancing instead of printing the ratio.</p>
+<p class="sub">Both paths run the same input buffer (same f32 input values, converted to the packed 16-byte type on the host for the packed path). Repetition happens inside the shader: each lane applies the op <code>iters</code> times in a serial chain (each step reads the previous result) and writes only the final value. <code>iters</code> is chosen once so one dispatch takes about 5–20 ms. A timed window submits <b>one dispatch at a time</b>, waits for <code>device.queue.onSubmittedWorkDone()</code>, reads <code>performance.now()</code>, and loops until 500 ms has passed, counting dispatches; <code>ms per dispatch = elapsed / dispatches</code> and <code>lanes/s = lanes × iters × dispatches / elapsed</code>. 1 warmup, then 5 windows per op; packed and f32 use the same lanes, iters and buffers. After a window the page reads the output back and checks the first 64 lanes against the same serial chain done in JavaScript: it prints “work verified: 64/64 lanes match” or “WORK NOT EXECUTED” and then no timing number. Each workgroup has 128 lanes; before it submits, the page checks that the workgroup count fits <code>maxComputeWorkgroupsPerDimension</code> and lowers the lane count if it does not. Pipeline creation and the first dispatch run inside a WebGPU validation error scope; if WebGPU rejects either, the page prints the exact error and shows no timing number. Inputs are kept in [0.75, 1.25] in size (b always positive) and <code>iters</code> is capped at 200, so add, sub, mul and div chains stay finite in f32 and packed. If an implied rate is above 1e13 lanes/s the page warns that the timer is not advancing instead of printing the ratio.</p>
 <div id="perf-out" class="panel">Not run yet.</div>
 
 <h2>Accuracy: packed Halo and f32 against f64 references</h2>
@@ -521,7 +521,7 @@ struct Params { iters: u32, pad0: u32, pad1: u32, pad2: u32 };
 // Each lane runs a serial chain: v = op(v, b) repeated params.iters times.
 // Only the final v is written, so the CPU can recompute the same chain in JS
 // and catch a skipped dispatch or a loop that did not run.
-@compute @workgroup_size(64)
+@compute @workgroup_size(128)
 fn packed_add(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   let b = pb[i];
@@ -529,7 +529,7 @@ fn packed_add(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var k = 0u; k < params.iters; k = k + 1u) { v = iAdd(v, b); }
   po[i] = v;
 }
-@compute @workgroup_size(64)
+@compute @workgroup_size(128)
 fn packed_sub(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   let b = pb[i];
@@ -537,7 +537,7 @@ fn packed_sub(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var k = 0u; k < params.iters; k = k + 1u) { v = iSub(v, b); }
   po[i] = v;
 }
-@compute @workgroup_size(64)
+@compute @workgroup_size(128)
 fn packed_mul(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   let b = pb[i];
@@ -545,7 +545,7 @@ fn packed_mul(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var k = 0u; k < params.iters; k = k + 1u) { v = iMul(v, b); }
   po[i] = v;
 }
-@compute @workgroup_size(64)
+@compute @workgroup_size(128)
 fn packed_div(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   let b = pb[i];
@@ -553,7 +553,7 @@ fn packed_div(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var k = 0u; k < params.iters; k = k + 1u) { v = iDiv(v, b); }
   po[i] = v;
 }
-@compute @workgroup_size(64)
+@compute @workgroup_size(128)
 fn f32_add(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   let b = fb[i];
@@ -561,7 +561,7 @@ fn f32_add(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var k = 0u; k < params.iters; k = k + 1u) { v = v + b; }
   fo[i] = v;
 }
-@compute @workgroup_size(64)
+@compute @workgroup_size(128)
 fn f32_sub(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   let b = fb[i];
@@ -569,7 +569,7 @@ fn f32_sub(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var k = 0u; k < params.iters; k = k + 1u) { v = v - b; }
   fo[i] = v;
 }
-@compute @workgroup_size(64)
+@compute @workgroup_size(128)
 fn f32_mul(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   let b = fb[i];
@@ -577,7 +577,7 @@ fn f32_mul(@builtin(global_invocation_id) gid: vec3<u32>) {
   for (var k = 0u; k < params.iters; k = k + 1u) { v = v * b; }
   fo[i] = v;
 }
-@compute @workgroup_size(64)
+@compute @workgroup_size(128)
 fn f32_div(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
   let b = fb[i];
@@ -1276,14 +1276,21 @@ async function initGPU() {
   });
   const layout = device.createPipelineLayout({ bindGroupLayouts: [bgl] });
   const pipelines = {};
+  device.pushErrorScope('validation');
+  let pipeThrow = null;
   try {
     for (const op of OPS) {
       pipelines['p_' + op] = device.createComputePipeline({ layout, compute: { module: shader, entryPoint: ENTRY_PACKED[op] } });
       pipelines['f_' + op] = device.createComputePipeline({ layout, compute: { module: shader, entryPoint: ENTRY_F32[op] } });
     }
   } catch (e) {
-    msgEl.textContent += '\nPIPELINE ERROR: ' + (e && e.message ? e.message : e);
-    setStatus('Pipeline creation failed.');
+    pipeThrow = e;
+  }
+  const pipeScoped = await device.popErrorScope();
+  if (pipeThrow || pipeScoped) {
+    const text = pipeThrow ? (pipeThrow.message || String(pipeThrow)) : pipeScoped.message;
+    msgEl.textContent += '\nPIPELINE ERROR: ' + text;
+    setStatus('Pipeline creation failed: ' + text);
     return null;
   }
   G = { adapter, device, info, limits, bgl, layout, shader, pipelines, align: Math.max(1, Number(limits.minStorageBufferOffsetAlignment) || 256) };
@@ -1387,7 +1394,8 @@ async function submitBatch(pipeline, bindGroup, workgroups) {
 const CAL_WINDOW_MS = 300;      // iters calibration window
 const TIMED_WINDOW_MS = 500;    // timed window
 const ITERS_TARGET_MS = 10;     // aim one dispatch at 5..20 ms
-const MAX_ITERS = 500;
+const MAX_ITERS = 200;          // 1.25^200 is about 2e19: stays finite in f32
+const WORKGROUP_SIZE = 128;     // must match @workgroup_size in the WGSL
 const MAX_DISPATCHES_PER_WINDOW = 200000; // safety if the clock never moves
 const SANITY_LANES_PER_S = 1e13;
 
@@ -1442,12 +1450,30 @@ function summarizeWindows(windows) {
 }
 
 // Inputs for lane i, shared by the buffer filler and the JS work check.
+// |a| and b are in [0.75, 1.25) with b > 0, so serial chains of up to
+// MAX_ITERS = 200 steps stay finite in f32 (1.25^200 is about 2e19).
 function perfLaneInputs(i) {
   let h = (i * 2654435761 + 0x9E3779B9) >>> 0;
   h ^= h >>> 15; h = Math.imul(h, 0x85EBCA6B) >>> 0; h ^= h >>> 13;
-  const a = Math.fround((1.0 + (h & 0xffff) / 65536) * (1 << ((h >>> 16) & 3)) * (((h >>> 20) & 1) ? -1 : 1));
-  const b = Math.fround((0.5 + ((h >>> 8) & 0xffff) / 65536) * (((h >>> 21) & 1) ? -1 : 1));
+  const a = Math.fround((0.75 + (h & 0xffff) / 131072) * (((h >>> 20) & 1) ? -1 : 1));
+  const b = Math.fround(0.75 + ((h >>> 8) & 0xffff) / 131072);
   return [a, b];
+}
+
+// Pick a lane count whose workgroup count fits the device limit. The WGSL
+// entry points use @workgroup_size(128), so workgroups = lanes / 128.
+function fitLanesToLimits(requested) {
+  const lim = Number(G.limits && G.limits.maxComputeWorkgroupsPerDimension) || 65535;
+  const maxLanes = lim * WORKGROUP_SIZE;
+  const rounded = Math.max(WORKGROUP_SIZE, Math.floor(requested / WORKGROUP_SIZE) * WORKGROUP_SIZE);
+  const lanes = rounded <= maxLanes ? rounded : maxLanes;
+  return {
+    lanes,
+    workgroups: lanes / WORKGROUP_SIZE,
+    requested,
+    maxWorkgroups: lim,
+    adjusted: lanes < requested,
+  };
 }
 
 const _F32V = new Float32Array(1);
@@ -1457,7 +1483,9 @@ function packedFromF32Value(x) {
   return packFromFloat32Bits(_U32V[0]);
 }
 function approxEqual(a, b, tol) {
-  if (Object.is(a, b) || a === b) return true;
+  if (Number.isNaN(a) || Number.isNaN(b)) return false;
+  // a === b also covers two same-sign infinities (a chain that overflows).
+  if (a === b || (a === Infinity && b === Infinity) || (a === -Infinity && b === -Infinity)) return true;
   if (!isFinite(a) || !isFinite(b)) return false;
   return Math.abs(a - b) <= tol * Math.max(Math.abs(a), Math.abs(b));
 }
@@ -1491,7 +1519,7 @@ async function verifyOutputs(op, buf, lanes, iters) {
 // Same lanes, iters and buffer for packed and f32. 1 warmup, then 5 windows
 // of 500 ms each, then a JS check of the first 64 output lanes.
 async function timeOp(op, buf, lanes) {
-  const workgroups = Math.ceil(lanes / 64);
+  const workgroups = Math.ceil(lanes / WORKGROUP_SIZE);
   const pPipe = G.pipelines['p_' + op];
   const fPipe = G.pipelines['f_' + op];
   const iters = await chooseIters(pPipe, buf, workgroups, lanes);
@@ -1512,11 +1540,16 @@ function getClockMHz() {
   return (isFinite(v) && v > 0) ? v : 1000;
 }
 
+function escapeHTML(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 // Per op: raw window counts, per-dispatch time, lanes/s = lanes x iters x
 // dispatches / elapsed, and the packed / f32 ratio from the same window length.
-function perfTableHTML(results, lanes) {
+function perfTableHTML(results, lanes, laneNote) {
   const clock = getClockMHz();
-  let h = '<table><thead><tr>' +
+  let h = laneNote ? `<div class="row warn" style="margin-bottom:6px">${escapeHTML(laneNote)}</div>` : '';
+  h += '<table><thead><tr>' +
     '<th>Op</th><th>Path</th><th>iters</th>' +
     '<th>Dispatches (min window)</th><th>Elapsed ms (min window)</th><th>Min ms / dispatch</th>' +
     '<th>Dispatches (median window)</th><th>Elapsed ms (median window)</th><th>Median ms / dispatch</th>' +
@@ -1558,7 +1591,7 @@ function perfTableHTML(results, lanes) {
 }
 
 function perfInputFiller({ u32, f32, offPA, offPB, offFA, offFB, lanes }) {
-  // Deterministic moderate f32 inputs (no zero divisor, no overflow).
+  // Deterministic moderate f32 inputs: |a| and b in [0.75, 1.25), b > 0.
   for (let i = 0; i < lanes; i++) {
     const [a, b] = perfLaneInputs(i);
     f32[offFA + i] = a;
@@ -1601,20 +1634,44 @@ function perfSanityHTML(lastPerf) {
 function renderPerf() {
   if (!lastPerf) return;
   document.getElementById('perf-out').innerHTML =
-    perfVerifyHTML(lastPerf) + perfTableHTML(lastPerf.results, lastPerf.lanes) + perfSanityHTML(lastPerf) + perfFiniteHTML(lastPerf);
+    perfVerifyHTML(lastPerf) + perfTableHTML(lastPerf.results, lastPerf.lanes, lastPerf.laneNote) + perfSanityHTML(lastPerf) + perfFiniteHTML(lastPerf);
 }
 
-let lastPerf = null; // { results, lanes }
+let lastPerf = null; // { results, lanes, laneNote }
+
+// WebGPU rejected a dispatch or a pipeline. Show the exact error and no numbers.
+function showValidationError(err) {
+  const text = (err && err.message) ? err.message : String(err);
+  lastPerf = null;
+  document.getElementById('perf-out').innerHTML =
+    `<div class="row bad">WORK NOT EXECUTED — GPU VALIDATION ERROR</div>` +
+    `<div class="row">WebGPU rejected the pipeline or the dispatch, so the work did not run. No timing numbers are shown. Error: ${escapeHTML(text)}</div>`;
+  setStatus('GPU validation error: ' + text + ' — no timing shown.');
+  return text;
+}
 
 async function runBenchmark() {
   if (!G) { setStatus('WebGPU not ready.'); return; }
-  const lanes = parseInt(document.getElementById('lanes').value, 10);
+  const requestedLanes = parseInt(document.getElementById('lanes').value, 10);
+  const fit = fitLanesToLimits(requestedLanes);
+  const lanes = fit.lanes;
+  const workgroups = fit.workgroups;
+  const laneNote = fit.adjusted
+    ? `Requested ${requestedLanes.toLocaleString()} lanes needs ${Math.ceil(requestedLanes / WORKGROUP_SIZE).toLocaleString()} workgroups of ${WORKGROUP_SIZE}, over maxComputeWorkgroupsPerDimension = ${fit.maxWorkgroups.toLocaleString()}; the page uses ${lanes.toLocaleString()} lanes (${workgroups.toLocaleString()} workgroups) instead.`
+    : '';
   const btn = document.getElementById('run-perf');
   btn.disabled = true;
   const wallStart = performance.now();
-  setStatus(`Building ${lanes.toLocaleString()} lanes of inputs (packed + f32)…`);
+  setStatus(laneNote || `Building ${lanes.toLocaleString()} lanes of inputs (packed + f32)…`);
   try {
     const buf = makeBuffers(lanes, perfInputFiller);
+    // First dispatch inside a validation error scope: if WebGPU rejects it
+    // (bad workgroup count, bad bind group, etc.) nothing runs, so stop here.
+    setIters(buf, 1);
+    G.device.pushErrorScope('validation');
+    await dispatchOnce(G.pipelines['p_add'], buf.bindGroup, workgroups);
+    const firstErr = await G.device.popErrorScope();
+    if (firstErr) { showValidationError(firstErr); return; }
     const results = {};
     let totalDispatches = 0;
     for (const op of OPS) {
@@ -1663,9 +1720,9 @@ async function runBenchmark() {
       checked++;
     }
     const wallMs = performance.now() - wallStart;
-    lastPerf = { results, lanes, checked, finiteP, finiteF, wallMs, totalDispatches, verify };
+    lastPerf = { results, lanes, laneNote, checked, finiteP, finiteF, wallMs, totalDispatches, verify };
     renderPerf();
-    setStatus('Benchmark complete: work verified, 64/64 lanes match.');
+    setStatus('Benchmark complete: work verified, 64/64 lanes match.' + (laneNote ? ' ' + laneNote : ''));
   } catch (e) {
     setStatus('Benchmark error: ' + (e && e.message ? e.message : e));
     document.getElementById('perf-out').textContent = 'Error: ' + e;
@@ -1682,7 +1739,7 @@ async function runAccuracyGPU() {
   try {
     const pairs = makePairs();
     const n = pairs.length;
-    const padded = Math.ceil(n / 64) * 64;
+    const padded = Math.ceil(n / WORKGROUP_SIZE) * WORKGROUP_SIZE;
     const buf = makeBuffers(padded, ({ u32, f32, offPA, offPB, offFA, offFB, lanes }) => {
       for (let i = 0; i < lanes; i++) {
         const a = i < n ? pairs[i][0] : 1.0;
@@ -1697,7 +1754,7 @@ async function runAccuracyGPU() {
         f32[offFB + i] = Math.fround(b);
       }
     });
-    const workgroups = padded / 64;
+    const workgroups = padded / WORKGROUP_SIZE;
     const packedRes = {};
     const f32Res = {};
     for (const op of OPS) {

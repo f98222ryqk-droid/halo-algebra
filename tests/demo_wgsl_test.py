@@ -51,11 +51,13 @@ def syntax_checks(wgsl: str) -> None:
     bad = re.findall(r"\b(if|for|while|loop|switch)\b", helpers)
     assert not bad, f"forbidden control flow in WGSL helpers: {bad}"
     assert "params: Params" in entries and "@binding(6)" in entries
+    assert entries.count("@compute @workgroup_size(128)") == 8, "entry workgroup size 128"
+    assert "@workgroup_size(64)" not in entries, "stale workgroup size 64"
     assert entries.count("for (var k = 0u; k < params.iters; k = k + 1u)") == 8, "entry iters loops"
     assert not re.findall(r"\b(while|loop|switch)\b", entries), "entry points must only use for"
     assert code.count("(") == code.count(")"), "unbalanced parentheses"
     assert code.count("{") == code.count("}"), "unbalanced braces"
-    print("WGSL text checks: entries present, helpers 0 if/for/while/loop/switch, 8 iters loops, binding 6 uniform, balanced braces.")
+    print("WGSL text checks: entries present, helpers 0 if/for/while/loop/switch, 8 iters loops, workgroup_size(128), binding 6 uniform, balanced braces.")
 
 
 def unpack_words(words) -> Fraction:
@@ -116,7 +118,7 @@ def main() -> int:
     pairs = make_pairs()
     n = len(pairs)
     assert n == 3064
-    padded = ((n + 63) // 64) * 64
+    padded = ((n + 127) // 128) * 128
     pa = bytearray(padded * 16)
     pb = bytearray(padded * 16)
     fa = bytearray(padded * 4)
@@ -176,10 +178,10 @@ def main() -> int:
         cp = enc.begin_compute_pass()
         cp.set_pipeline(pp)
         cp.set_bind_group(0, bg)
-        cp.dispatch_workgroups(padded // 64)
+        cp.dispatch_workgroups(padded // 128)
         cp.set_pipeline(fp)
         cp.set_bind_group(0, bg)
-        cp.dispatch_workgroups(padded // 64)
+        cp.dispatch_workgroups(padded // 128)
         cp.end()
         device.queue.submit([enc.finish()])
         raw_p = bytes(device.queue.read_buffer(output_buf, 0, pbytes))
