@@ -82,12 +82,20 @@ Sanad ran `demo/index.html` on real hardware: Apple GPU, WebGPU via Metal.
 
 - Adapter info: `description=apple`, `device=apple`, `vendor=apple`,
   `architecture=apple` (WebGPU via Metal).
-- Device limits, as listed on the page during the run: the page prints
-  `maxComputeWorkgroupsPerDimension`, `maxComputeInvocationsPerWorkgroup`,
-  `maxComputeWorkgroupSizeX/Y/Z`, `maxStorageBufferBindingSize`,
-  `maxBufferSize`, `minStorageBufferOffsetAlignment` and
-  `maxStorageBuffersPerShaderStage`; the numeric values were not included in
-  the handoff message.
+- Device limits, as measured from the page on Sanad's Mac (these are the
+  device limits WebGPU reported):
+
+  | Limit | Value |
+  |---|---:|
+  | `maxComputeWorkgroupsPerDimension` | 65535 |
+  | `maxComputeInvocationsPerWorkgroup` | 256 |
+  | `maxComputeWorkgroupSizeX` | 256 |
+  | `maxComputeWorkgroupSizeY` | 256 |
+  | `maxComputeWorkgroupSizeZ` | 64 |
+  | `maxStorageBufferBindingSize` | 134217728 |
+  | `maxBufferSize` | 268435456 |
+  | `minStorageBufferOffsetAlignment` | 256 |
+  | `maxStorageBuffersPerShaderStage` | 8 |
 - Lanes: 1,048,576 (2^20).
 
 Accuracy on the same 3,064-pair seeded sample against f64 references
