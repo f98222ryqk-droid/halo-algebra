@@ -62,7 +62,7 @@
 </div>
 
 <h2>Timing: packed Halo vs plain f32</h2>
-<p class="sub">Both paths run the same input buffer (same f32 input values, converted to the packed 16-byte type on the host for the packed path). A timed window starts from <code>t0 = performance.now()</code> and repeats a batch of <code>repeats</code> dispatches in one command buffer, awaiting <code>device.queue.onSubmittedWorkDone()</code> after each batch, until <code>performance.now() - t0 ≥ 300 ms</code>. It counts the dispatches done in that window (<code>batches × repeats</code>), so time per dispatch is <code>elapsed / dispatches</code> and 1 ms clock steps average out. <code>repeats</code> starts at 100 and doubles only while a batch reads under 58 ms, and it is the same for packed and f32 on the same lanes and buffer. 1 warmup, then 5 windows per op; the table shows min and median per-dispatch time, with the window elapsed and total lanes each came from. Ratio is the packed ÷ f32 per-dispatch time ratio; if either implies more than 1e13 lanes/s the page warns that the timer is not advancing instead of printing the ratio.</p>
+<p class="sub">Both paths run the same input buffer (same f32 input values, converted to the packed 16-byte type on the host for the packed path). Repetition happens inside the shader: each lane applies the op <code>iters</code> times in a serial chain (each step reads the previous result) and writes only the final value. <code>iters</code> is chosen once so one dispatch takes about 5–20 ms. A timed window submits <b>one dispatch at a time</b>, waits for <code>device.queue.onSubmittedWorkDone()</code>, reads <code>performance.now()</code>, and loops until 500 ms has passed, counting dispatches; <code>ms per dispatch = elapsed / dispatches</code> and <code>lanes/s = lanes × iters × dispatches / elapsed</code>. 1 warmup, then 5 windows per op; packed and f32 use the same lanes, iters and buffers. After a window the page reads the output back and checks the first 64 lanes against the same serial chain done in JavaScript: it prints “work verified: 64/64 lanes match” or “WORK NOT EXECUTED” and then no timing number. If an implied rate is above 1e13 lanes/s the page warns that the timer is not advancing instead of printing the ratio.</p>
 <div id="perf-out" class="panel">Not run yet.</div>
 
 <h2>Accuracy: packed Halo and f32 against f64 references</h2>
@@ -84,7 +84,7 @@
 
 <h2>Branch-free statement</h2>
 <div class="panel">
-  <p>Every packed operation in the WGSL is branch-free: the shader has no <code>if</code>, <code>for</code>, <code>while</code>, <code>loop</code> or <code>switch</code>. Compare, align, normalize, round and select all use masks and <code>select()</code>, as in <code>gpu/intrep_impl.inc.c</code>. The shader source is below (and is checked by the repository test).</p>
+  <p>Every packed math function in the WGSL is branch-free: the helpers have no <code>if</code>, <code>for</code>, <code>while</code>, <code>loop</code> or <code>switch</code>. Compare, align, normalize, round and select all use masks and <code>select()</code>, as in <code>gpu/intrep_impl.inc.c</code>. The compute entry points add one <code>for</code> loop over <code>params.iters</code> to repeat the op serially on each lane; that loop is the timing harness, not part of the arithmetic. The shader source is below (and is checked by the repository test).</p>
   <details><summary>Show WGSL source</summary><pre id="wgsl-show"></pre></details>
 </div>
 
@@ -96,8 +96,11 @@
 // hi1: bit31 tag, bit30 sign, bits29..10 20-bit biased exponent (bias
 // 524288), bits9..0 top 10 mantissa bits. Mantissa 106 bits:
 //   M = (lo1 << 32 | lo0) + ((hi0 & 0xffffffff) << 64) + ((hi1 & 0x3ff) << 96).
-// Every packed op below is branch-free: no if/for/while/loop/switch,
+// Every packed math helper below is branch-free: no if/for/while/loop/switch,
 // only arithmetic, masks and select().
+// The compute entry points at the end each have one `for` loop over
+// params.iters: each lane applies the op `iters` times serially (every
+// iteration reads the previous result) and writes only the final value.
 
 struct I { hi0: u32, hi1: u32, lo0: u32, lo1: u32 };
 struct C32 { s: u32, c: u32 };
@@ -505,52 +508,82 @@ fn iDiv(a: I, b: I) -> I {
   return maskZero(r, zero);
 }
 
+struct Params { iters: u32, pad0: u32, pad1: u32, pad2: u32 };
+
 @group(0) @binding(0) var<storage, read> pa: array<I>;
 @group(0) @binding(1) var<storage, read> pb: array<I>;
 @group(0) @binding(2) var<storage, read> fa: array<f32>;
 @group(0) @binding(3) var<storage, read> fb: array<f32>;
 @group(0) @binding(4) var<storage, read_write> po: array<I>;
 @group(0) @binding(5) var<storage, read_write> fo: array<f32>;
+@group(0) @binding(6) var<uniform> params: Params;
 
+// Each lane runs a serial chain: v = op(v, b) repeated params.iters times.
+// Only the final v is written, so the CPU can recompute the same chain in JS
+// and catch a skipped dispatch or a loop that did not run.
 @compute @workgroup_size(64)
 fn packed_add(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  po[i] = iAdd(pa[i], pb[i]);
+  let b = pb[i];
+  var v = pa[i];
+  for (var k = 0u; k < params.iters; k = k + 1u) { v = iAdd(v, b); }
+  po[i] = v;
 }
 @compute @workgroup_size(64)
 fn packed_sub(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  po[i] = iSub(pa[i], pb[i]);
+  let b = pb[i];
+  var v = pa[i];
+  for (var k = 0u; k < params.iters; k = k + 1u) { v = iSub(v, b); }
+  po[i] = v;
 }
 @compute @workgroup_size(64)
 fn packed_mul(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  po[i] = iMul(pa[i], pb[i]);
+  let b = pb[i];
+  var v = pa[i];
+  for (var k = 0u; k < params.iters; k = k + 1u) { v = iMul(v, b); }
+  po[i] = v;
 }
 @compute @workgroup_size(64)
 fn packed_div(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  po[i] = iDiv(pa[i], pb[i]);
+  let b = pb[i];
+  var v = pa[i];
+  for (var k = 0u; k < params.iters; k = k + 1u) { v = iDiv(v, b); }
+  po[i] = v;
 }
 @compute @workgroup_size(64)
 fn f32_add(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  fo[i] = fa[i] + fb[i];
+  let b = fb[i];
+  var v = fa[i];
+  for (var k = 0u; k < params.iters; k = k + 1u) { v = v + b; }
+  fo[i] = v;
 }
 @compute @workgroup_size(64)
 fn f32_sub(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  fo[i] = fa[i] - fb[i];
+  let b = fb[i];
+  var v = fa[i];
+  for (var k = 0u; k < params.iters; k = k + 1u) { v = v - b; }
+  fo[i] = v;
 }
 @compute @workgroup_size(64)
 fn f32_mul(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  fo[i] = fa[i] * fb[i];
+  let b = fb[i];
+  var v = fa[i];
+  for (var k = 0u; k < params.iters; k = k + 1u) { v = v * b; }
+  fo[i] = v;
 }
 @compute @workgroup_size(64)
 fn f32_div(@builtin(global_invocation_id) gid: vec3<u32>) {
   let i = gid.x;
-  fo[i] = fa[i] / fb[i];
+  let b = fb[i];
+  var v = fa[i];
+  for (var k = 0u; k < params.iters; k = k + 1u) { v = v / b; }
+  fo[i] = v;
 }
 </script>
 
@@ -1238,6 +1271,7 @@ async function initGPU() {
       { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
       { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
       { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
     ],
   });
   const layout = device.createPipelineLayout({ bindGroupLayouts: [bgl] });
@@ -1275,6 +1309,8 @@ function makeBuffers(lanes, inputFiller) {
 
   const inputBuf = dev.createBuffer({ size: inSize, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const outputBuf = dev.createBuffer({ size: outSize, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const paramsBuf = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  dev.queue.writeBuffer(paramsBuf, 0, new Uint32Array([1, 0, 0, 0])); // accuracy path: iters = 1
 
   const inAB = new ArrayBuffer(inSize);
   const u32 = new Uint32Array(inAB);
@@ -1291,10 +1327,11 @@ function makeBuffers(lanes, inputFiller) {
       { binding: 3, resource: { buffer: inputBuf, offset: offFB, size: f32Bytes } },
       { binding: 4, resource: { buffer: outputBuf, offset: offPO, size: packedBytes } },
       { binding: 5, resource: { buffer: outputBuf, offset: offFO, size: f32Bytes } },
+      { binding: 6, resource: { buffer: paramsBuf } },
     ],
   });
   return {
-    inputBuf, outputBuf, bindGroup, inSize, outSize,
+    inputBuf, outputBuf, paramsBuf, bindGroup, inSize, outSize,
     offPA: offPA / 4, offPB: offPB / 4, offFA: offFA / 4, offFB: offFB / 4,
     offPO: offPO / 4, offFO: offFO / 4,
     packedBytes, f32Bytes,
@@ -1326,15 +1363,19 @@ async function dispatchOnce(pipeline, bindGroup, workgroups) {
   await dev.queue.onSubmittedWorkDone();
 }
 
-// One batch: `repeats` dispatches in one command buffer, one submit, and a
-// wait for the GPU to finish.
-async function submitBatch(pipeline, bindGroup, workgroups, repeats) {
+// Set params.iters in the uniform buffer for this input/output buffer.
+function setIters(buf, iters) {
+  G.device.queue.writeBuffer(buf.paramsBuf, 0, new Uint32Array([iters, 0, 0, 0]));
+}
+
+// One dispatch: submit, wait for the GPU to finish, return the wall time.
+async function submitBatch(pipeline, bindGroup, workgroups) {
   const dev = G.device;
   const enc = dev.createCommandEncoder();
   const pass = enc.beginComputePass();
   pass.setPipeline(pipeline);
   pass.setBindGroup(0, bindGroup);
-  for (let k = 0; k < repeats; k++) pass.dispatchWorkgroups(workgroups);
+  pass.dispatchWorkgroups(workgroups);
   pass.end();
   const command = enc.finish();
   const t0 = performance.now();
@@ -1343,49 +1384,49 @@ async function submitBatch(pipeline, bindGroup, workgroups, repeats) {
   return performance.now() - t0;
 }
 
-const WINDOW_MS = 300;          // read the clock only after it advanced this far
-const MIN_BATCH_MS = 58;        // grow repeats only if a batch reads under this
-const START_REPEATS = 100;      // small start; never sized from a 0 ms reading
-const MAX_REPEATS = 200000;
-const MAX_BATCHES_PER_WINDOW = 10000;
-const MAX_DISPATCHES_PER_WINDOW = 5000000; // safety if the clock never moves
+const CAL_WINDOW_MS = 300;      // iters calibration window
+const TIMED_WINDOW_MS = 500;    // timed window
+const ITERS_TARGET_MS = 10;     // aim one dispatch at 5..20 ms
+const MAX_ITERS = 500;
+const MAX_DISPATCHES_PER_WINDOW = 200000; // safety if the clock never moves
 const SANITY_LANES_PER_S = 1e13;
 
-// Measure a long window: start t0, run batches of `repeats` dispatches,
-// awaiting completion after each batch, until performance.now() - t0 >= 300 ms.
-// Count batches * repeats dispatches; per-dispatch time is elapsed / dispatches,
-// so a clock that ticks in whole milliseconds averages out over the window.
-async function timeWindow(pipeline, bindGroup, workgroups, lanes, repeats) {
+// Time one dispatch at a time: submit one dispatch, await completion, read
+// performance.now(), and loop until the clock has advanced by windowMs,
+// counting dispatches. per-dispatch time = elapsed / dispatches.
+async function timeWindow(pipeline, bindGroup, workgroups, lanes, iters, windowMs) {
   const t0 = performance.now();
-  let batches = 0;
+  let dispatches = 0;
   let elapsed = 0;
   for (;;) {
-    await submitBatch(pipeline, bindGroup, workgroups, repeats);
-    batches++;
+    await submitBatch(pipeline, bindGroup, workgroups);
+    dispatches++;
     elapsed = performance.now() - t0;
-    if (elapsed >= WINDOW_MS) break;
-    if (batches >= MAX_BATCHES_PER_WINDOW) break; // safety if the clock never moves
-    if (batches * repeats >= MAX_DISPATCHES_PER_WINDOW) break;
+    if (elapsed >= windowMs) break;
+    if (dispatches >= MAX_DISPATCHES_PER_WINDOW) break; // safety if the clock never moves
   }
-  const dispatches = batches * repeats;
-  const totalLanes = dispatches * lanes;
+  const totalLanes = dispatches * lanes * iters;
   const perDispatchMs = (elapsed > 0 && dispatches > 0) ? elapsed / dispatches : NaN;
-  return { elapsedMs: elapsed, batches, repeats, dispatches, totalLanes, perDispatchMs };
+  const lanesPerSec = (elapsed > 0) ? totalLanes / (elapsed / 1000) : NaN;
+  return { elapsedMs: elapsed, dispatches, perDispatchMs, totalLanes, lanesPerSec };
 }
 
-// Choose one repeat count for both paths: start at 100, double only while a
-// batch of either path reads under 58 ms (for example, 0 ms because the clock
-// did not tick), until one batch shows real time.
-async function chooseRepeats(pPipe, fPipe, bindGroup, workgroups) {
-  let repeats = START_REPEATS;
-  for (let i = 0; i < 16; i++) {
-    const pBatch = await submitBatch(pPipe, bindGroup, workgroups, repeats);
-    const fBatch = await submitBatch(fPipe, bindGroup, workgroups, repeats);
-    if (pBatch >= MIN_BATCH_MS && fBatch >= MIN_BATCH_MS) break;
-    if (repeats >= MAX_REPEATS) break;
-    repeats = Math.min(MAX_REPEATS, repeats * 2);
+// Pick iters once for this op on the CPU: time a single dispatch at iters = 1
+// inside a 300 ms window of single dispatches, then aim for one dispatch at
+// about 10 ms (5 to 20 ms) and correct once if it falls outside.
+async function chooseIters(pPipe, buf, workgroups, lanes) {
+  setIters(buf, 1);
+  await submitBatch(pPipe, buf.bindGroup, workgroups); // warmup
+  const base = await timeWindow(pPipe, buf.bindGroup, workgroups, lanes, 1, CAL_WINDOW_MS);
+  if (!(base.perDispatchMs > 0)) return 1;
+  let iters = Math.max(1, Math.min(MAX_ITERS, Math.round(ITERS_TARGET_MS / base.perDispatchMs)));
+  setIters(buf, iters);
+  await submitBatch(pPipe, buf.bindGroup, workgroups); // warmup at this iters
+  const cal = await timeWindow(pPipe, buf.bindGroup, workgroups, lanes, iters, CAL_WINDOW_MS);
+  if (cal.perDispatchMs > 0 && (cal.perDispatchMs < 5 || cal.perDispatchMs > 20)) {
+    iters = Math.max(1, Math.min(MAX_ITERS, Math.round(iters * ITERS_TARGET_MS / cal.perDispatchMs)));
   }
-  return repeats;
+  return iters;
 }
 
 // Pick min and median per-dispatch windows. If any window read 0 ms (or the
@@ -1394,27 +1435,76 @@ async function chooseRepeats(pPipe, fPipe, bindGroup, workgroups) {
 function summarizeWindows(windows) {
   const bad = windows.find(w => !(w.perDispatchMs > 0));
   if (bad) {
-    return { invalid: true, rawElapsedMs: bad.elapsedMs, rawDispatches: bad.dispatches, rawBatches: bad.batches, windows };
+    return { invalid: true, rawElapsedMs: bad.elapsedMs, rawDispatches: bad.dispatches, windows };
   }
   const sorted = windows.slice().sort((a, b) => a.perDispatchMs - b.perDispatchMs);
   return { invalid: false, min: sorted[0], median: sorted[Math.floor(sorted.length / 2)], windows };
 }
 
-// Same lanes, repeats and buffer for packed and f32. 1 warmup, then 5 windows.
+// Inputs for lane i, shared by the buffer filler and the JS work check.
+function perfLaneInputs(i) {
+  let h = (i * 2654435761 + 0x9E3779B9) >>> 0;
+  h ^= h >>> 15; h = Math.imul(h, 0x85EBCA6B) >>> 0; h ^= h >>> 13;
+  const a = Math.fround((1.0 + (h & 0xffff) / 65536) * (1 << ((h >>> 16) & 3)) * (((h >>> 20) & 1) ? -1 : 1));
+  const b = Math.fround((0.5 + ((h >>> 8) & 0xffff) / 65536) * (((h >>> 21) & 1) ? -1 : 1));
+  return [a, b];
+}
+
+const _F32V = new Float32Array(1);
+const _U32V = new Uint32Array(_F32V.buffer);
+function packedFromF32Value(x) {
+  _F32V[0] = Math.fround(x);
+  return packFromFloat32Bits(_U32V[0]);
+}
+function approxEqual(a, b, tol) {
+  if (Object.is(a, b) || a === b) return true;
+  if (!isFinite(a) || !isFinite(b)) return false;
+  return Math.abs(a - b) <= tol * Math.max(Math.abs(a), Math.abs(b));
+}
+
+// Run the same serial chain in JS and compare the first 64 lanes of both
+// outputs with the GPU buffer. A skipped dispatch or an ignored loop length
+// changes the final value, so the check fails.
+async function verifyOutputs(op, buf, lanes, iters) {
+  const n = Math.min(64, lanes);
+  const pBytes = await readBack(buf.outputBuf, 0, n * 16);
+  const fBytes = await readBack(buf.outputBuf, buf.offFO * 4, n * 4);
+  const outU32 = new Uint32Array(pBytes);
+  const outF32 = new Float32Array(fBytes);
+  const kfn = KERNEL_OP[op];
+  let packedOk = 0, f32Ok = 0;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = perfLaneInputs(i);
+    let pv = packedFromF32Value(a);
+    const pb = packedFromF32Value(b);
+    for (let k = 0; k < iters; k++) pv = kfn(pv, pb);
+    const gotP = toDouble([outU32[4 * i], outU32[4 * i + 1], outU32[4 * i + 2], outU32[4 * i + 3]]);
+    if (approxEqual(gotP, toDouble(pv), 1e-12)) packedOk++;
+    let fv = Math.fround(a);
+    const fb = Math.fround(b);
+    for (let k = 0; k < iters; k++) fv = Math.fround(refF64(op, fv, fb));
+    if (approxEqual(Math.fround(outF32[i]), fv, 1e-5)) f32Ok++;
+  }
+  return { n, packedOk, f32Ok, packedAll: packedOk === n, f32All: f32Ok === n };
+}
+
+// Same lanes, iters and buffer for packed and f32. 1 warmup, then 5 windows
+// of 500 ms each, then a JS check of the first 64 output lanes.
 async function timeOp(op, buf, lanes) {
   const workgroups = Math.ceil(lanes / 64);
   const pPipe = G.pipelines['p_' + op];
   const fPipe = G.pipelines['f_' + op];
-  const repeats = await chooseRepeats(pPipe, fPipe, buf.bindGroup, workgroups);
-  await submitBatch(pPipe, buf.bindGroup, workgroups, repeats); // 1 warmup
-  await submitBatch(fPipe, buf.bindGroup, workgroups, repeats);
+  const iters = await chooseIters(pPipe, buf, workgroups, lanes);
+  setIters(buf, iters);
+  await submitBatch(pPipe, buf.bindGroup, workgroups); // 1 warmup
+  await submitBatch(fPipe, buf.bindGroup, workgroups);
   const pWins = [];
   const fWins = [];
-  for (let w = 0; w < 5; w++) {
-    pWins.push(await timeWindow(pPipe, buf.bindGroup, workgroups, lanes, repeats));
-    fWins.push(await timeWindow(fPipe, buf.bindGroup, workgroups, lanes, repeats));
-  }
-  return { op, repeats, p: summarizeWindows(pWins), f: summarizeWindows(fWins) };
+  for (let w = 0; w < 5; w++) pWins.push(await timeWindow(pPipe, buf.bindGroup, workgroups, lanes, iters, TIMED_WINDOW_MS));
+  for (let w = 0; w < 5; w++) fWins.push(await timeWindow(fPipe, buf.bindGroup, workgroups, lanes, iters, TIMED_WINDOW_MS));
+  await G.device.queue.onSubmittedWorkDone();
+  const verify = await verifyOutputs(op, buf, lanes, iters);
+  return { op, iters, p: summarizeWindows(pWins), f: summarizeWindows(fWins), verify };
 }
 
 function getClockMHz() {
@@ -1422,25 +1512,20 @@ function getClockMHz() {
   return (isFinite(v) && v > 0) ? v : 1000;
 }
 
-function impliedLanesPerSec(summary, lanes) {
-  if (!summary || summary.invalid || !summary.min) return NaN;
-  return lanes / (summary.min.perDispatchMs / 1000);
-}
-
-// All numbers come from the window that produced them: per-dispatch time,
-// window elapsed, total lanes (dispatches x lanes), ns/lane and lanes/s.
+// Per op: raw window counts, per-dispatch time, lanes/s = lanes x iters x
+// dispatches / elapsed, and the packed / f32 ratio from the same window length.
 function perfTableHTML(results, lanes) {
   const clock = getClockMHz();
   let h = '<table><thead><tr>' +
-    '<th>Op</th><th>Path</th><th>Repeats / batch</th>' +
-    '<th>Min ms / dispatch</th><th>Median ms / dispatch</th>' +
-    '<th>Min window ms</th><th>Min total lanes</th><th>Median window ms</th><th>Median total lanes</th>' +
-    '<th>ns / lane (min)</th><th>lanes / s (min)</th><th>cycles / lane (min)</th>' +
+    '<th>Op</th><th>Path</th><th>iters</th>' +
+    '<th>Dispatches (min window)</th><th>Elapsed ms (min window)</th><th>Min ms / dispatch</th>' +
+    '<th>Dispatches (median window)</th><th>Elapsed ms (median window)</th><th>Median ms / dispatch</th>' +
+    '<th>lanes / s (min window)</th><th>cycles / lane (min)</th>' +
     '<th>Ratio packed ÷ f32 (time)</th></tr></thead><tbody>';
   for (const op of OPS) {
     const r = results[op];
-    const pLps = impliedLanesPerSec(r.p, lanes);
-    const fLps = impliedLanesPerSec(r.f, lanes);
+    const pLps = r.p.invalid ? NaN : r.p.min.lanesPerSec;
+    const fLps = r.f.invalid ? NaN : r.f.min.lanesPerSec;
     let ratioCell = '';
     if (r.p.invalid || r.f.invalid) {
       ratioCell = 'no ratio (raw timer only)';
@@ -1452,35 +1537,30 @@ function perfTableHTML(results, lanes) {
     const rows = [['packed', r.p, ratioCell], ['f32', r.f, '']];
     for (const [label, s, last] of rows) {
       if (s.invalid) {
-        h += `<tr><td>${op}</td><td>${label}</td><td>${r.repeats.toLocaleString()}</td>` +
-          `<td colspan="9"><span class="bad">timer read ${fmt(s.rawElapsedMs, 5)} ms over ${s.rawDispatches.toLocaleString()} dispatched lanes × ${lanes.toLocaleString()} lanes (${s.rawBatches} batches); no number</span></td>` +
+        h += `<tr><td>${op}</td><td>${label}</td><td>${r.iters}</td>` +
+          `<td colspan="8"><span class="bad">timer read ${fmt(s.rawElapsedMs, 5)} ms over ${s.rawDispatches.toLocaleString()} dispatches; no number</span></td>` +
           `<td>${last}</td></tr>`;
         continue;
       }
       const m = s.min, md = s.median;
-      const nsPerLane = m.elapsedMs * 1e6 / m.totalLanes;
-      const lps = m.totalLanes / (m.elapsedMs / 1000);
+      const nsPerLane = 1e9 / m.lanesPerSec;
       const cpl = nsPerLane * clock / 1000;
-      h += `<tr><td>${op}</td><td>${label}</td><td>${r.repeats.toLocaleString()}</td>` +
-        `<td>${fmt(m.perDispatchMs, 4)}</td><td>${fmt(md.perDispatchMs, 4)}</td>` +
-        `<td>${fmt(m.elapsedMs, 5)}</td><td>${fmt(m.totalLanes, 5)}</td>` +
-        `<td>${fmt(md.elapsedMs, 5)}</td><td>${fmt(md.totalLanes, 5)}</td>` +
-        `<td>${fmt(nsPerLane, 4)}</td><td>${fmt(lps, 4)}</td><td>${fmt(cpl, 4)}</td>` +
+      h += `<tr><td>${op}</td><td>${label}</td><td>${r.iters}</td>` +
+        `<td>${m.dispatches.toLocaleString()}</td><td>${fmt(m.elapsedMs, 5)}</td><td>${fmt(m.perDispatchMs, 4)}</td>` +
+        `<td>${md.dispatches.toLocaleString()}</td><td>${fmt(md.elapsedMs, 5)}</td><td>${fmt(md.perDispatchMs, 4)}</td>` +
+        `<td>${fmt(m.lanesPerSec, 4)}</td><td>${fmt(cpl, 4)}</td>` +
         `<td>${last}</td></tr>`;
     }
   }
   h += '</tbody></table>';
-  h += `<div class="sub" style="margin-top:6px">Lanes: ${lanes.toLocaleString()}. Each batch runs the listed repeat count of dispatches in one command buffer; packed and f32 use the same repeats, lanes and buffer. A window loops batches until performance.now() has advanced by at least ${WINDOW_MS} ms, then counts batches × repeats dispatches, so min ms / dispatch and median ms / dispatch are window elapsed ÷ dispatches (1 ms clock steps average out). Repeats starts at ${START_REPEATS} and doubles only while a batch reads under ${MIN_BATCH_MS} ms. 1 warmup, then 5 windows. The min/median window columns show the elapsed time and total lanes that each per-dispatch number came from. ns/lane = min window ms × 10^6 / min total lanes; lanes/s = min total lanes / (min window ms / 1000). Ratio packed ÷ f32 is the per-dispatch time ratio (same total lanes). Cycles/lane = ns/lane × clock / 1000 with the entered clock (${clock} MHz), optional.</div>`;
+  h += `<div class="sub" style="margin-top:6px">Lanes: ${lanes.toLocaleString()}. Each batch is ONE dispatch of ${lanes.toLocaleString()} lanes; the shader repeats the op <code>iters</code> times per lane as a serial chain, so one dispatch does lanes × iters ops. A window submits one dispatch at a time, waits for <code>onSubmittedWorkDone()</code>, reads <code>performance.now()</code>, and loops until the clock advanced by at least ${TIMED_WINDOW_MS} ms. <code>iters</code> is chosen once per op so one dispatch takes about ${ITERS_TARGET_MS} ms (5–20 ms). Packed and f32 use the same lanes, iters and buffers. 1 warmup, then 5 windows per op; min and median ms/dispatch are shown with the raw dispatch count and window elapsed for both windows. ms/dispatch = window ms ÷ dispatches; lanes/s = lanes × iters × dispatches ÷ (window ms ÷ 1000); ratio = packed ÷ f32 ms/dispatch. cycles/lane = (10^9 ÷ lanes/s) × clock ÷ 1000 with the entered clock (${clock} MHz), optional.</div>`;
   return h;
 }
 
 function perfInputFiller({ u32, f32, offPA, offPB, offFA, offFB, lanes }) {
   // Deterministic moderate f32 inputs (no zero divisor, no overflow).
   for (let i = 0; i < lanes; i++) {
-    let h = (i * 2654435761 + 0x9E3779B9) >>> 0;
-    h ^= h >>> 15; h = Math.imul(h, 0x85EBCA6B) >>> 0; h ^= h >>> 13;
-    const a = Math.fround((1.0 + (h & 0xffff) / 65536) * (1 << ((h >>> 16) & 3)) * (((h >>> 20) & 1) ? -1 : 1));
-    const b = Math.fround((0.5 + ((h >>> 8) & 0xffff) / 65536) * (((h >>> 21) & 1) ? -1 : 1));
+    const [a, b] = perfLaneInputs(i);
     f32[offFA + i] = a;
     f32[offFB + i] = b;
     const pa = packFromFloat32Bits(u32[offFA + i]);
@@ -1497,24 +1577,31 @@ function perfFiniteHTML(lastPerf) {
   const lp = lastPerf;
   return `<div class="sub" style="margin-top:4px">Finite output sanity check on last op (div), first ${lp.checked} lanes: packed ${lp.finiteP}/${lp.checked} finite, f32 ${lp.finiteF}/${lp.checked} finite.</div>`;
 }
+function perfVerifyHTML(lastPerf) {
+  if (!lastPerf || !lastPerf.verify) return '';
+  const v = lastPerf.verify;
+  if (v.allOk) {
+    return `<div class="row ok" style="margin-top:8px">work verified: ${v.n}/${v.n} lanes match <span class="sub" style="font-weight:400">(packed and f32, first ${v.n} lanes of add, sub, mul, div checked against the same serial op chain in JavaScript)</span></div>`;
+  }
+  return '';
+}
 function perfSanityHTML(lastPerf) {
   if (!lastPerf) return '';
-  const totalLanes = lastPerf.totalDispatches * lastPerf.lanes;
   let warn = '';
   for (const op of OPS) {
     const r = lastPerf.results[op];
-    const pLps = impliedLanesPerSec(r.p, lastPerf.lanes);
-    const fLps = impliedLanesPerSec(r.f, lastPerf.lanes);
+    const pLps = r.p.invalid ? NaN : r.p.min.lanesPerSec;
+    const fLps = r.f.invalid ? NaN : r.f.min.lanesPerSec;
     if (pLps > SANITY_LANES_PER_S || fLps > SANITY_LANES_PER_S) {
       warn += ` <span class="bad">WARNING: ${op} implies more than ${fmt(SANITY_LANES_PER_S, 2)} lanes/s, so the timer is not advancing; the ratio is not printed.</span>`;
     }
   }
-  return `<div class="sub" style="margin-top:4px"><b>Sanity:</b> whole benchmark wall time ${fmt(lastPerf.wallMs, 5)} ms; dispatches counted in timed windows ${lastPerf.totalDispatches.toLocaleString()} (total lanes ${fmt(totalLanes, 5)}).${warn}</div>`;
+  return `<div class="sub" style="margin-top:4px"><b>Sanity:</b> whole benchmark wall time ${fmt(lastPerf.wallMs, 5)} ms; dispatches counted in timed windows ${lastPerf.totalDispatches.toLocaleString()} (at ${lastPerf.lanes.toLocaleString()} lanes each).${warn}</div>`;
 }
 function renderPerf() {
   if (!lastPerf) return;
   document.getElementById('perf-out').innerHTML =
-    perfTableHTML(lastPerf.results, lastPerf.lanes) + perfSanityHTML(lastPerf) + perfFiniteHTML(lastPerf);
+    perfVerifyHTML(lastPerf) + perfTableHTML(lastPerf.results, lastPerf.lanes) + perfSanityHTML(lastPerf) + perfFiniteHTML(lastPerf);
 }
 
 let lastPerf = null; // { results, lanes }
@@ -1531,13 +1618,34 @@ async function runBenchmark() {
     const results = {};
     let totalDispatches = 0;
     for (const op of OPS) {
-      setStatus(`Timing ${op} at ${lanes.toLocaleString()} lanes: choosing repeats, then 1 warmup and 5 windows of ≥ ${WINDOW_MS} ms for packed and f32 with the same repeats…`);
+      setStatus(`Timing ${op} at ${lanes.toLocaleString()} lanes: choosing iters so one dispatch takes 5–20 ms, then 1 warmup and 5 windows of ≥ ${TIMED_WINDOW_MS} ms, one dispatch at a time…`);
       const r = await timeOp(op, buf, lanes);
       results[op] = r;
       for (const s of [r.p, r.f]) {
         if (!s.invalid) for (const w of s.windows) totalDispatches += w.dispatches;
       }
     }
+    // Work check: every op and both paths must match the JS serial chain.
+    let allOk = true;
+    for (const op of OPS) {
+      const v = results[op].verify;
+      if (!v.packedAll || !v.f32All) allOk = false;
+    }
+    if (!allOk) {
+      const bad = [];
+      for (const op of OPS) {
+        const v = results[op].verify;
+        if (!v.packedAll) bad.push(`${op} packed ${v.packedOk}/${v.n}`);
+        if (!v.f32All) bad.push(`${op} f32 ${v.f32Ok}/${v.n}`);
+      }
+      lastPerf = null;
+      document.getElementById('perf-out').innerHTML =
+        `<div class="row bad">WORK NOT EXECUTED</div>` +
+        `<div class="row">The GPU output did not match the same computation done in JavaScript (${bad.join(', ')}). No timing numbers are shown, because the work was not done as counted.</div>`;
+      setStatus('WORK NOT EXECUTED: GPU output does not match the JS check; no timing shown.');
+      return;
+    }
+    const verify = { n: Math.min(64, lanes), allOk: true };
     // Sanity check a few outputs of the last op (div) on both paths.
     setStatus('Reading back a sample of outputs for a finite check…');
     await G.device.queue.onSubmittedWorkDone();
@@ -1555,9 +1663,9 @@ async function runBenchmark() {
       checked++;
     }
     const wallMs = performance.now() - wallStart;
-    lastPerf = { results, lanes, checked, finiteP, finiteF, wallMs, totalDispatches };
+    lastPerf = { results, lanes, checked, finiteP, finiteF, wallMs, totalDispatches, verify };
     renderPerf();
-    setStatus('Benchmark complete.');
+    setStatus('Benchmark complete: work verified, 64/64 lanes match.');
   } catch (e) {
     setStatus('Benchmark error: ' + (e && e.message ? e.message : e));
     document.getElementById('perf-out').textContent = 'Error: ' + e;

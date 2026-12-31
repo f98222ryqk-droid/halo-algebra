@@ -111,10 +111,13 @@ Accuracy on the same 3,064-pair seeded sample against f64 references
 f32 on the same sample shows the expected overflow and underflow exclusions
 (fewer valid pairs than the packed path).
 
-Timing: the first two timing attempts were not measurements (attempt 1 was
-quantized to 1 ms, with a reading of 0 ms for f32; attempt 2 used a 1 ms
-clock that never advanced across 200,000 repeats), so they are not recorded
-as timings; both were replaced by the fixed harness in `demo/index.html`,
-which now times long windows (batches of dispatches until `performance.now()`
-has advanced by at least 300 ms, then per-dispatch time = elapsed ÷ counted
-dispatches).
+Timing: attempts 1 to 3 are all not recorded (attempt 1 was quantized to
+1 ms, with a reading of 0 ms for f32; attempt 2 used a 1 ms clock that never
+advanced across 200,000 repeats; attempt 3 counted 200,000 repeats per batch
+and reported 53 trillion lanes/s, which is impossible, so the work was not
+executed as counted), and they were replaced by the harness in
+`demo/index.html`, which repeats the op inside the shader (`params.iters`
+serial steps per lane), times one dispatch at a time over a 500 ms window,
+and verifies the first 64 output lanes against the same chain in JavaScript.
+The accuracy numbers from the real Apple GPU above are the one real-hardware
+result so far.

@@ -42,16 +42,20 @@ def syntax_checks(wgsl: str) -> None:
     for ep in ("packed_add", "packed_sub", "packed_mul", "packed_div",
                "f32_add", "f32_sub", "f32_mul", "f32_div"):
         assert f"fn {ep}(" in wgsl, ep
+    # The packed math helpers stay branch-free. The compute entry points add
+    # one `for` loop over params.iters as the timing harness (serial repeat).
     code = re.sub(r"//[^\n]*", "", wgsl)
-    bad = re.findall(r"\b(if|for|while|loop|switch)\b", code)
-    assert not bad, f"forbidden control flow in WGSL: {bad}"
-    # Balanced delimiters (comments stripped).
-    for a, b in (("(", ")"), ("{", "}"), ("<", ">")):
-        pass
+    marker = "@group(0) @binding(0)"
+    assert marker in code, "binding section not found"
+    helpers, entries = code.split(marker, 1)
+    bad = re.findall(r"\b(if|for|while|loop|switch)\b", helpers)
+    assert not bad, f"forbidden control flow in WGSL helpers: {bad}"
+    assert "params: Params" in entries and "@binding(6)" in entries
+    assert entries.count("for (var k = 0u; k < params.iters; k = k + 1u)") == 8, "entry iters loops"
+    assert not re.findall(r"\b(while|loop|switch)\b", entries), "entry points must only use for"
     assert code.count("(") == code.count(")"), "unbalanced parentheses"
     assert code.count("{") == code.count("}"), "unbalanced braces"
-    # Every i* op function must not contain select-free conditional constructs.
-    print("WGSL text checks: entries present, 0 if/for/while/loop/switch, balanced braces.")
+    print("WGSL text checks: entries present, helpers 0 if/for/while/loop/switch, 8 iters loops, binding 6 uniform, balanced braces.")
 
 
 def unpack_words(words) -> Fraction:
@@ -98,6 +102,7 @@ def main() -> int:
         {"binding": 3, "visibility": wgpu.ShaderStage.COMPUTE, "buffer": {"type": "read-only-storage"}},
         {"binding": 4, "visibility": wgpu.ShaderStage.COMPUTE, "buffer": {"type": "storage"}},
         {"binding": 5, "visibility": wgpu.ShaderStage.COMPUTE, "buffer": {"type": "storage"}},
+        {"binding": 6, "visibility": wgpu.ShaderStage.COMPUTE, "buffer": {"type": "uniform"}},
     ])
     layout = device.create_pipeline_layout(bind_group_layouts=[bgl])
     pipes = {}
@@ -148,6 +153,8 @@ def main() -> int:
     in_ab[offFA:offFA + fbytes] = fa
     in_ab[offFB:offFB + fbytes] = fb
     input_buf = device.create_buffer_with_data(data=bytes(in_ab), usage=wgpu.BufferUsage.STORAGE)
+    params_buf = device.create_buffer_with_data(data=struct.pack("<IIII", 1, 0, 0, 0),
+                                                usage=wgpu.BufferUsage.UNIFORM)
     out_ab = bytearray(out_size)
     output_buf = device.create_buffer_with_data(data=bytes(out_ab),
                                                 usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC)
@@ -158,6 +165,7 @@ def main() -> int:
         {"binding": 3, "resource": {"buffer": input_buf, "offset": offFB, "size": fbytes}},
         {"binding": 4, "resource": {"buffer": output_buf, "offset": 0, "size": pbytes}},
         {"binding": 5, "resource": {"buffer": output_buf, "offset": offFO, "size": fbytes}},
+        {"binding": 6, "resource": {"buffer": params_buf, "offset": 0, "size": 16}},
     ])
 
     gates = {}
