@@ -6,6 +6,30 @@
     "partial": 9,
     "met": 25
   },
+  "real_hardware": {
+    "source": "Sanad ran demo/index.html on real hardware (Apple GPU, WebGPU via Metal).",
+    "date": "2026-12-31",
+    "adapter": {
+      "description": "apple",
+      "device": "apple",
+      "vendor": "apple",
+      "architecture": "apple",
+      "api": "WebGPU via Metal"
+    },
+    "device_limits": "as listed on the page during the run (maxComputeWorkgroupsPerDimension, maxComputeInvocationsPerWorkgroup, maxComputeWorkgroupSizeX/Y/Z, maxStorageBufferBindingSize, maxBufferSize, minStorageBufferOffsetAlignment, maxStorageBuffersPerShaderStage); numeric values were not included in the handoff",
+    "lanes": 1048576,
+    "accuracy": {
+      "sample": "3,064-pair seeded sample, f64 references",
+      "packed_106bit": {
+        "add": {"exact": 3064, "valid": 3064, "max_abs_error": 0.0, "max_rel_error": 0.0},
+        "sub": {"exact": 3064, "valid": 3064, "max_abs_error": 0.0, "max_rel_error": 0.0},
+        "mul": {"exact": 3064, "valid": 3064, "max_abs_error": 0.0, "max_rel_error": 0.0},
+        "div": {"exact": 2756, "valid": 2756, "max_abs_error": 0.0, "max_rel_error": 0.0}
+      },
+      "f32": "expected overflow and underflow exclusions on the same sample (fewer valid pairs than packed)"
+    },
+    "timings": "Not recorded as a measurement: this run's timings were quantized to 1 ms (packed read 1.000, 2.000, 3.000 ms; f32 read 0 ms, giving Infinity lanes/s and NaN ratio). They were replaced by the fixed timing harness in demo/index.html."
+  },
   "results": [
     {
       "id": "W01",

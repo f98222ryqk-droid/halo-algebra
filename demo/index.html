@@ -26,6 +26,7 @@
   button:disabled { opacity: 0.5; cursor: default; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   #gpu-msg { white-space: pre-wrap; font-size: 0.85rem; }
+  #perf-out { overflow-x: auto; }
 </style>
 </head>
 <body>
@@ -44,7 +45,8 @@
       <select id="lanes">
         <option value="65536">65,536 (2^16)</option>
         <option value="262144">262,144 (2^18)</option>
-        <option value="1048576" selected>1,048,576 (2^20, default)</option>
+        <option value="1048576">1,048,576 (2^20)</option>
+        <option value="4194304" selected>4,194,304 (2^22, default)</option>
       </select>
     </label>
     &nbsp;&nbsp;
@@ -55,12 +57,12 @@
     <button id="run-perf">Run timing benchmark</button>
     <button id="run-acc">Run accuracy check</button>
   </div>
-  <div class="row sub" style="margin:0">Cycles per lane uses the MHz value you enter: <code>cycles/lane = min_ms × clock_MHz × 1000 / lanes</code>. WebGPU does not expose the GPU clock, so this number is an estimate tied to the clock you enter. Lanes/s and wall time need no assumption.</div>
+  <div class="row sub" style="margin:0">Cycles per lane uses the MHz value you enter: <code>cycles/lane = ns/lane × clock_MHz / 1000</code>. WebGPU does not expose the GPU clock, so this number is an estimate tied to the clock you enter. Lanes/s and wall time need no assumption.</div>
   <div id="status" class="row mono"></div>
 </div>
 
 <h2>Timing: packed Halo vs plain f32</h2>
-<p class="sub">Both paths run the same input buffer (same f32 input values, converted to the packed 16-byte type on the host for the packed path). Minimum and median of 7 timed runs after 2 warmups. Ratio is packed ÷ f32 (higher means packed costs more; lower is better for packed).</p>
+<p class="sub">Both paths run the same input buffer (same f32 input values, converted to the packed 16-byte type on the host for the packed path). Each timed sample runs an inner loop of repeated dispatches in one command buffer; packed and f32 use the same repeat count, lanes and buffer. The repeat count is set from a one-dispatch measurement so a sample lands near 200 ms, and it is shown in the table. Time is <code>performance.now()</code> around the submit and <code>device.queue.onSubmittedWorkDone()</code>, so it covers GPU work. Minimum and median of 7 timed samples after 2 warmups; a 0 ms sample raises the repeat count once and reruns. ns/lane and lanes/s use total lanes processed (lanes × repeats). Ratio is the plain packed ÷ f32 time ratio (same total lanes; higher means packed costs more).</p>
 <div id="perf-out" class="panel">Not run yet.</div>
 
 <h2>Accuracy: packed Halo and f32 against f64 references</h2>
@@ -1324,20 +1326,99 @@ async function dispatchOnce(pipeline, bindGroup, workgroups) {
   await dev.queue.onSubmittedWorkDone();
 }
 
-async function timePipeline(pipeline, bindGroup, lanes, warmups, runs) {
-  const workgroups = Math.ceil(lanes / 64);
-  for (let i = 0; i < warmups; i++) await dispatchOnce(pipeline, bindGroup, workgroups);
+// One timed sample: `repeats` dispatches in one command buffer, one submit,
+// and a wait for the GPU to finish. Encoding happens before t0; the measured
+// span is submit + GPU completion, so it covers GPU work, not launch alone.
+async function submitBatch(pipeline, bindGroup, workgroups, repeats) {
+  const dev = G.device;
+  const enc = dev.createCommandEncoder();
+  const pass = enc.beginComputePass();
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, bindGroup);
+  for (let k = 0; k < repeats; k++) pass.dispatchWorkgroups(workgroups);
+  pass.end();
+  const command = enc.finish();
+  const t0 = performance.now();
+  dev.queue.submit([command]);
+  await dev.queue.onSubmittedWorkDone();
+  const t1 = performance.now();
+  return t1 - t0;
+}
+
+async function measureSamples(pipeline, bindGroup, workgroups, repeats, warmups, runs) {
+  for (let i = 0; i < warmups; i++) await submitBatch(pipeline, bindGroup, workgroups, repeats);
   const times = [];
+  let zeroSamples = 0;
   for (let r = 0; r < runs; r++) {
-    const t0 = performance.now();
-    await dispatchOnce(pipeline, bindGroup, workgroups);
-    const t1 = performance.now();
-    times.push((t1 - t0) / 1000);
+    const ms = await submitBatch(pipeline, bindGroup, workgroups, repeats);
+    if (ms > 0) times.push(ms); else zeroSamples++; // drop 0 ms samples; never report Infinity
   }
+  return { times, zeroSamples };
+}
+
+function summarizeTimes(times) {
+  if (!times.length) return null;
   const sorted = times.slice().sort((a, b) => a - b);
-  const min = sorted[0];
-  const median = sorted[Math.floor(sorted.length / 2)];
-  return { min, median, times };
+  return { min: sorted[0], median: sorted[Math.floor(sorted.length / 2)], times };
+}
+
+const TIMING_TARGET_MS = 200;
+const MAX_REPEATS = 200000;
+
+// Size the repeat count from one dispatch, then time packed and f32 with the
+// same repeat count on the same lanes and buffer. If any sample reads 0 ms,
+// raise the repeat count once and rerun instead of printing a number.
+async function timeOp(op, buf, lanes) {
+  const workgroups = Math.ceil(lanes / 64);
+  const pPipe = G.pipelines['p_' + op];
+  const fPipe = G.pipelines['f_' + op];
+
+  // Warm up one dispatch of each path, then measure one dispatch first.
+  await submitBatch(pPipe, buf.bindGroup, workgroups, 1);
+  await submitBatch(fPipe, buf.bindGroup, workgroups, 1);
+  const oneP = await submitBatch(pPipe, buf.bindGroup, workgroups, 1);
+  const oneF = await submitBatch(fPipe, buf.bindGroup, workgroups, 1);
+  const oneMin = Math.min(oneP, oneF);
+
+  // Calibration batch (~10 ms) so submit/wait overhead is small compared to
+  // the per-dispatch cost. If the one-dispatch reading is 0 ms, start at 64.
+  let calRepeats = (oneMin > 0) ? Math.min(4096, Math.max(1, Math.ceil(10 / oneMin))) : 64;
+  let calP = await submitBatch(pPipe, buf.bindGroup, workgroups, calRepeats);
+  let calF = await submitBatch(fPipe, buf.bindGroup, workgroups, calRepeats);
+  for (let i = 0; i < 8 && (!(calP > 0) || !(calF > 0)) && calRepeats < MAX_REPEATS; i++) {
+    calRepeats *= 8;
+    calP = await submitBatch(pPipe, buf.bindGroup, workgroups, calRepeats);
+    calF = await submitBatch(fPipe, buf.bindGroup, workgroups, calRepeats);
+  }
+  const fastCal = Math.min(calP, calF);
+  if (!(fastCal > 0)) {
+    throw new Error(`timer still read 0 ms for ${op} during calibration; no number reported`);
+  }
+  // Target the faster path at ~200 ms so both paths are well over 100 ms.
+  let repeats = Math.max(1, Math.ceil(calRepeats * TIMING_TARGET_MS / fastCal));
+  repeats = Math.min(MAX_REPEATS, repeats);
+
+  let retried = false;
+  for (;;) {
+    const pRaw = await measureSamples(pPipe, buf.bindGroup, workgroups, repeats, 2, 7);
+    const fRaw = await measureSamples(fPipe, buf.bindGroup, workgroups, repeats, 2, 7);
+    const p = summarizeTimes(pRaw.times);
+    const f = summarizeTimes(fRaw.times);
+    const zeroSeen = pRaw.zeroSamples > 0 || fRaw.zeroSamples > 0;
+    if (zeroSeen && !retried && repeats < MAX_REPEATS) {
+      retried = true;
+      repeats = Math.min(MAX_REPEATS, repeats * 2);
+      continue;
+    }
+    if (!p || !f) {
+      throw new Error(`timer read 0 ms on every ${op} sample at ${repeats} repeats; no number reported`);
+    }
+    return {
+      repeats, retried,
+      p: { min: p.min, median: p.median, times: p.times, zeroSamples: pRaw.zeroSamples },
+      f: { min: f.min, median: f.median, times: f.times, zeroSamples: fRaw.zeroSamples },
+    };
+  }
 }
 
 function getClockMHz() {
@@ -1345,27 +1426,32 @@ function getClockMHz() {
   return (isFinite(v) && v > 0) ? v : 1000;
 }
 
+// All numbers are fused over lanes x repeats: ns/lane and lanes/s use the
+// total lanes processed by one sample, and the ratio is a plain time ratio.
 function perfTableHTML(results, lanes) {
   const clock = getClockMHz();
   let h = '<table><thead><tr>' +
-    '<th>Op</th>' +
-    '<th>Packed min ms</th><th>Packed median ms</th><th>Packed lanes/s</th><th>Packed cycles/lane</th>' +
-    '<th>f32 min ms</th><th>f32 median ms</th><th>f32 lanes/s</th><th>f32 cycles/lane</th>' +
-    '<th>Ratio packed ÷ f32 (cycles)</th></tr></thead><tbody>';
+    '<th>Op</th><th>Repeats / sample</th>' +
+    '<th>Packed min ms</th><th>Packed median ms</th><th>Packed ns/lane</th><th>Packed lanes/s</th><th>Packed cycles/lane</th>' +
+    '<th>f32 min ms</th><th>f32 median ms</th><th>f32 ns/lane</th><th>f32 lanes/s</th><th>f32 cycles/lane</th>' +
+    '<th>Ratio packed ÷ f32 (time)</th></tr></thead><tbody>';
   for (const op of OPS) {
     const r = results[op];
-    const pCpl = r.p.min * clock * 1000 / lanes;
-    const fCpl = r.f.min * clock * 1000 / lanes;
-    const ratio = fCpl > 0 ? pCpl / fCpl : NaN;
-    h += `<tr><td>${op}</td>` +
-      `<td>${fmt(r.p.min * 1000, 4)}</td><td>${fmt(r.p.median * 1000, 4)}</td>` +
-      `<td>${fmt(lanes / r.p.min, 4)}</td><td>${fmt(pCpl, 4)}</td>` +
-      `<td>${fmt(r.f.min * 1000, 4)}</td><td>${fmt(r.f.median * 1000, 4)}</td>` +
-      `<td>${fmt(lanes / r.f.min, 4)}</td><td>${fmt(fCpl, 4)}</td>` +
+    const totalLanes = lanes * r.repeats;
+    const pNs = r.p.min * 1e6 / totalLanes;
+    const fNs = r.f.min * 1e6 / totalLanes;
+    const pLps = totalLanes / (r.p.min / 1000);
+    const fLps = totalLanes / (r.f.min / 1000);
+    const pCpl = pNs * clock / 1000;
+    const fCpl = fNs * clock / 1000;
+    const ratio = r.f.min > 0 ? r.p.min / r.f.min : NaN;
+    h += `<tr><td>${op}</td><td>${r.repeats.toLocaleString()}</td>` +
+      `<td>${fmt(r.p.min, 4)}</td><td>${fmt(r.p.median, 4)}</td><td>${fmt(pNs, 4)}</td><td>${fmt(pLps, 4)}</td><td>${fmt(pCpl, 4)}</td>` +
+      `<td>${fmt(r.f.min, 4)}</td><td>${fmt(r.f.median, 4)}</td><td>${fmt(fNs, 4)}</td><td>${fmt(fLps, 4)}</td><td>${fmt(fCpl, 4)}</td>` +
       `<td>${fmt(ratio, 3)}</td></tr>`;
   }
   h += '</tbody></table>';
-  h += `<div class="sub" style="margin-top:6px">Lanes: ${lanes.toLocaleString()}. Runs: 7 timed after 2 warmups; min and median shown. Cycles/lane uses the entered clock (${clock} MHz). Ratio packed ÷ f32 &gt; 1 means the packed path costs more than f32.</div>`;
+  h += `<div class="sub" style="margin-top:6px">Lanes: ${lanes.toLocaleString()}. Each timed sample runs the listed repeat count of dispatches in one command buffer with one submit; packed and f32 use the same repeats, lanes and buffer, and one sample is sized to about ${TIMING_TARGET_MS} ms. Runs: min and median of 7 samples after 2 warmups; any 0 ms sample raises the repeat count once and reruns. ns/lane = min ms × 10^6 / (lanes × repeats); lanes/s = lanes × repeats / (min ms / 1000). Ratio packed ÷ f32 is the plain time ratio. Cycles/lane = ns/lane × clock / 1000 with the entered clock (${clock} MHz), optional.</div>`;
   return h;
 }
 
@@ -1387,6 +1473,16 @@ function perfInputFiller({ u32, f32, offPA, offPB, offFA, offFB, lanes }) {
   }
 }
 
+function perfFiniteHTML(lastPerf) {
+  if (!lastPerf || !lastPerf.checked) return '';
+  const lp = lastPerf;
+  return `<div class="sub" style="margin-top:4px">Finite output sanity check on last op (div), first ${lp.checked} lanes: packed ${lp.finiteP}/${lp.checked} finite, f32 ${lp.finiteF}/${lp.checked} finite.</div>`;
+}
+function renderPerf() {
+  if (!lastPerf) return;
+  document.getElementById('perf-out').innerHTML = perfTableHTML(lastPerf.results, lastPerf.lanes) + perfFiniteHTML(lastPerf);
+}
+
 let lastPerf = null; // { results, lanes }
 
 async function runBenchmark() {
@@ -1399,10 +1495,8 @@ async function runBenchmark() {
     const buf = makeBuffers(lanes, perfInputFiller);
     const results = {};
     for (const op of OPS) {
-      setStatus(`Timing ${op} at ${lanes.toLocaleString()} lanes (packed and f32)…`);
-      const p = await timePipeline(G.pipelines['p_' + op], buf.bindGroup, lanes, 2, 7);
-      const f = await timePipeline(G.pipelines['f_' + op], buf.bindGroup, lanes, 2, 7);
-      results[op] = { p, f };
+      setStatus(`Timing ${op} at ${lanes.toLocaleString()} lanes: sizing repeats for ~${TIMING_TARGET_MS} ms samples, then 2 warmups and 7 samples for packed and f32 with the same repeats…`);
+      results[op] = await timeOp(op, buf, lanes);
     }
     // Sanity check a few outputs of the last op (div) on both paths.
     setStatus('Reading back a sample of outputs for a finite check…');
@@ -1421,9 +1515,7 @@ async function runBenchmark() {
       checked++;
     }
     lastPerf = { results, lanes, checked, finiteP, finiteF };
-    document.getElementById('perf-out').innerHTML =
-      perfTableHTML(results, lanes) +
-      `<div class="sub" style="margin-top:4px">Finite output sanity check on last op (div), first ${checked} lanes: packed ${finiteP}/${checked} finite, f32 ${finiteF}/${checked} finite.</div>`;
+    renderPerf();
     setStatus('Benchmark complete.');
   } catch (e) {
     setStatus('Benchmark error: ' + (e && e.message ? e.message : e));
@@ -1554,16 +1646,14 @@ document.getElementById('run-acc').addEventListener('click', runAccuracyGPU);
 document.getElementById('run-fallback').addEventListener('click', runFallback);
 document.getElementById('lanes').addEventListener('change', () => {
   if (lastPerf && G) {
-    document.getElementById('perf-out').innerHTML = perfTableHTML(lastPerf.results, lastPerf.lanes) +
-      (lastPerf.checked ? `<div class="sub" style="margin-top:4px">Last run used ${lastPerf.lanes.toLocaleString()} lanes; rerun the benchmark to change lane count.</div>` : '');
+    renderPerf();
+    if (lastPerf.checked) {
+      document.getElementById('perf-out').insertAdjacentHTML('beforeend',
+        `<div class="sub" style="margin-top:4px">Last run used ${lastPerf.lanes.toLocaleString()} lanes; rerun the benchmark to change lane count.</div>`);
+    }
   }
 });
-document.getElementById('clock').addEventListener('input', () => {
-  if (lastPerf) {
-    document.getElementById('perf-out').innerHTML = perfTableHTML(lastPerf.results, lastPerf.lanes) +
-      `<div class="sub" style="margin-top:4px">Finite output sanity check on last op (div), first ${lastPerf.checked} lanes: packed ${lastPerf.finiteP}/${lastPerf.checked} finite, f32 ${lastPerf.finiteF}/${lastPerf.checked} finite.</div>`;
-  }
-});
+document.getElementById('clock').addEventListener('input', renderPerf);
 
 window.addEventListener('load', async () => {
   const g = await initGPU();

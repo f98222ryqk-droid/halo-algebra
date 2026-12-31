@@ -75,3 +75,39 @@ accuracy check against f64 references. See `DEMO.md` for how to run it and
 what numbers it adds. It was validated in software (WGSL executed via
 wgpu-native/naga on lavapipe; max relative error 1.23e-32 / 1.23e-32 / 0 /
 4.93e-32, 0 bad), not in a hardware-GPU browser here.
+
+## Real-hardware results (Apple GPU, WebGPU via Metal)
+
+Sanad ran `demo/index.html` on real hardware: Apple GPU, WebGPU via Metal.
+
+- Adapter info: `description=apple`, `device=apple`, `vendor=apple`,
+  `architecture=apple` (WebGPU via Metal).
+- Device limits, as listed on the page during the run: the page prints
+  `maxComputeWorkgroupsPerDimension`, `maxComputeInvocationsPerWorkgroup`,
+  `maxComputeWorkgroupSizeX/Y/Z`, `maxStorageBufferBindingSize`,
+  `maxBufferSize`, `minStorageBufferOffsetAlignment` and
+  `maxStorageBuffersPerShaderStage`; the numeric values were not included in
+  the handoff message.
+- Lanes: 1,048,576 (2^20).
+
+Accuracy on the same 3,064-pair seeded sample against f64 references
+(packed 106-bit path):
+
+| Op | Exact matches | Max abs error | Max rel error |
+|---|---:|---:|---:|
+| add | 3064/3064 | 0 | 0 |
+| sub | 3064/3064 | 0 | 0 |
+| mul | 3064/3064 | 0 | 0 |
+| div | 2756/2756 | 0 | 0 |
+
+f32 on the same sample shows the expected overflow and underflow exclusions
+(fewer valid pairs than the packed path).
+
+Timing: this run's timings are not recorded as a measurement. They were
+quantized to the 1 ms timer resolution (packed read 1.000, 2.000, 3.000 ms;
+f32 read 0 ms, which gave Infinity lanes/s and a NaN ratio). That run's
+timing output was replaced by the fixed harness in `demo/index.html`:
+repeated dispatches per sample (same repeat count, lanes and buffer for
+packed and f32, sized to about 200 ms per sample), timed around the submit
+and `device.queue.onSubmittedWorkDone()`, ns/lane and
+lanes/s from total lanes processed, and 0 ms samples retried once.
